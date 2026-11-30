@@ -64,6 +64,15 @@ linters:
               desc: the HTTP adapter receives the application from the composition root
             - pkg: github.com/jacoelho/xsd
               desc: XML Schema validation is the xsdschema adapter
+        cli:
+          files: ["**/internal/adapter/cli/**", "!$test"]
+          deny:
+            - pkg: qti3-validator/internal/adapter/
+              desc: the command-line adapter drives the application, not other adapters
+            - pkg: qti3-validator/internal/bootstrap
+              desc: the command-line adapter receives the application from the composition root
+            - pkg: github.com/jacoelho/xsd
+              desc: XML Schema validation is the xsdschema adapter
     gocognit:
       min-complexity: 25
     dupl:

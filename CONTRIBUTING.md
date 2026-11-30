@@ -16,7 +16,8 @@ rules that keep it that way, are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Path | Contents |
 | --- | --- |
-| `cmd/qti-validator` | The service; `-check` compiles the schemas and rules, verifies the element names and exits |
+| `cmd/qti-validator` | The commands `serve`, `validate` and `version`; `-check` compiles the schemas and rules, verifies the element names and exits |
+| `internal/adapter/cli` | Inbound: the command `validate`, its inputs, output formats and exit statuses |
 | `cmd/fetchschemas` | Build step: downloads the pinned schemas, compiles the Schematron rules, including `rules/`, and reads the element names of the QTI schemas |
 | `rules/qti3-additional-checks.sch` | The validator's own Schematron rules; see [docs/additional-checks.md](docs/additional-checks.md) |
 | `internal/domain/qti` | Domain model: documents, QTI versions, findings, outcomes, limits, version choice |
@@ -306,7 +307,7 @@ which survive a rebuild of the image;
 
 ```sh
 go run ./cmd/fetchschemas   # once, or after changing schemas.lock, rules/ or the QTI versions
-go run ./cmd/qti-validator
+go run ./cmd/qti-validator serve
 ```
 
 The code embeds the fetched schemas, so nothing compiles before the first
@@ -328,7 +329,7 @@ number.
 
 CI builds the image for linux/amd64 and linux/arm64 after the checks pass, and
 pushes it to `ghcr.io/feyst/qti3-validator`: `latest` and `main` from main,
-`1.2.3` and `1.2` from a tag `v1.2.3`, `pr-<number>` from a pull request, and
+`1.2.3`, `1.2` and `1` from a tag `v1.2.3`, `pr-<number>` from a pull request, and
 `sha-<commit>` from each. With the repository secrets `DOCKERHUB_USERNAME` and
 `DOCKERHUB_TOKEN` set, the same tags except those of pull requests also go to
 `feyst/qti3-validator` on Docker Hub, and README.md becomes the overview there
@@ -345,7 +346,7 @@ Releases are automatic. When a build of main finds that anything that goes
 into the image changed since the last tag `vX.Y.Z` (`go.mod`, `go.sum`, the
 Dockerfile, the rules, `third_party` and the code in `cmd` and `internal`,
 without tests, `testdata` directories and `internal/testutil`), it releases
-the next patch version: the image gets the tags `X.Y.Z` and `X.Y`, the binary
+the next patch version: the image gets the tags `X.Y.Z`, `X.Y` and `X`, the binary
 reports that version, and the commit gets an annotated tag and a GitHub
 release with notes. `.github/scripts/next-version.sh` picks the version;
 `make release-test` tests it.
@@ -379,7 +380,7 @@ release pushed its image but failed before it was tagged, as v1.2.2 did:
 Docker Hub keeps exact versions immutable (the rule `^[0-9]+\.[0-9]+\.[0-9]+$`
 under Settings → General → Tag mutability), so it refuses the version again,
 and on ghcr.io it would overwrite an image users may have pulled. `latest`,
-`main`, `X.Y` and `sha-<commit>` stay mutable.
+`main`, `X.Y`, `X` and `sha-<commit>` stay mutable.
 
 A release that failed after its image was pushed is finished, not repeated.
 When the image of the version is already there and was built from the
