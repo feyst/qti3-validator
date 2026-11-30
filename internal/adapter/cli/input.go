@@ -173,18 +173,15 @@ func open(ctx context.Context, in input, opts Options) (source, error) {
 	case kindUnreadable:
 		return source{}, in.err
 	case kindStdin:
-		f, err := spool(ctx, opts.Stdin, opts)
+		f, err := spool(ctx, func() (io.ReadCloser, error) { return io.NopCloser(opts.Stdin), nil }, opts)
 		if err != nil {
 			return source{}, err
 		}
 		return fromFile(f, opts, removeOnClose(f))
 	case kindStream:
-		r, err := os.Open(in.path)
-		if err != nil {
-			return source{}, err
-		}
-		f, err := spool(ctx, r, opts)
-		_ = r.Close()
+		// Opening a FIFO waits for its writer, so it is done where an
+		// interruption is watched.
+		f, err := spool(ctx, func() (io.ReadCloser, error) { return os.Open(in.path) }, opts)
 		if err != nil {
 			return source{}, err
 		}
@@ -247,18 +244,25 @@ func isZIP(f io.ReaderAt) bool {
 	return false
 }
 
-// spool copies r, standard input or a pipe, to a temporary file, up to one
-// byte past MAX_PACKAGE_SIZE, and gives up when ctx is done: a read of a
-// terminal or a pipe does not look at the context itself.
-func spool(ctx context.Context, r io.Reader, opts Options) (*os.File, error) {
+// spool copies what openInput opens, standard input or a pipe, to a
+// temporary file, and gives up when ctx is done: neither opening a FIFO nor
+// reading a terminal or a pipe looks at the context itself.
+func spool(ctx context.Context, openInput func() (io.ReadCloser, error), opts Options) (*os.File, error) {
 	f, err := os.CreateTemp("", "qti-validator-stdin-*")
 	if err != nil {
 		return nil, err
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := io.Copy(f, io.LimitReader(r, opts.MaxPackageSize+1))
-		done <- err
+		r, err := openInput()
+		if err != nil {
+			done <- err
+			return
+		}
+		// Enough for the larger of a package and a document, and the one
+		// byte more that tells either is too large.
+		_, err = io.Copy(f, io.LimitReader(r, max(opts.MaxPackageSize, opts.MaxDocumentSize)+1))
+		done <- errors.Join(err, r.Close())
 	}()
 	select {
 	case err = <-done:

@@ -65,7 +65,7 @@ service.
 | --- | --- |
 | `0` | Every input passed: `VALID` or `WARNING` (`VALID` only, with `--fail-on warning`) |
 | `1` | An input is invalid: `ERROR` or `FATAL`, or `WARNING` with `--fail-on warning` |
-| `2` | A usage error: an unknown flag or value, no PATH, a PATH that does not exist, cannot be read or holds nothing to validate, an environment variable with an invalid value, or validators in `--validators-dir` that do not compile. Nothing was validated |
+| `2` | A usage error: an unknown flag or value, no PATH, a PATH that does not exist, a directory named as PATH that cannot be read or holds nothing to validate, an environment variable with an invalid value, or validators in `--validators-dir` that do not compile. Nothing was validated |
 | `3` | An input could not be validated to the end: larger than a limit (`too_large`, `too_many_files`), too complex (`EXCEPTION`, `too_complex`), unreadable, or the validator failed; or the run was interrupted (Ctrl-C, `SIGTERM`), when the inputs not finished are left out and stderr says how many. This wins over `1`, as a verdict is unknown. A second Ctrl-C ends the process at once, and may leave a temporary file behind |
 
 ### Output

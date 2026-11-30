@@ -181,10 +181,10 @@ func (r result) typeName() string {
 	switch {
 	case r.isPackage || r.input.kind == kindFolder:
 		return "ZIP"
-	case r.code == "unreadable" || r.input.kind == kindStdin || r.input.kind == kindStream || r.input.kind == kindUnreadable:
-		return ""
+	case r.opened || r.input.kind == kindFile && r.code != "unreadable":
+		return "XML"
 	}
-	return "XML"
+	return ""
 }
 
 // writeGitHub writes a workflow command per finding, which GitHub Actions

@@ -210,7 +210,8 @@ type Options struct {
 // one (code and message, as the service's error bodies have them).
 type result struct {
 	input     input
-	isPackage bool // what the input turned out to be; false when it was not opened
+	isPackage bool // what the input turned out to be
+	opened    bool // whether it was opened, and so typed
 	report    *report.Report
 	code      string
 	message   string
@@ -292,6 +293,13 @@ func validate(ctx context.Context, in input, cmd Command, opts Options) result {
 		return result{input: in, code: "unreadable", message: err.Error()}
 	}
 	defer src.close()
+	r := validateSource(ctx, in, src, cmd, opts, meta)
+	r.opened = true
+	return r
+}
+
+// validateSource validates an opened input.
+func validateSource(ctx context.Context, in input, src source, cmd Command, opts Options, meta report.Meta) result {
 	if src.isPackage {
 		res := opts.Validator.ValidatePackage(ctx, app.ValidatePackage{
 			Package: src.readerAt, Size: src.size, Limits: opts.PackageLimits, Version: cmd.Version,

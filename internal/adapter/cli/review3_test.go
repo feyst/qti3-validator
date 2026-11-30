@@ -1,11 +1,14 @@
 package cli_test
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"qti3-validator/internal/adapter/cli"
 )
@@ -38,6 +41,44 @@ func TestFIFO(t *testing.T) {
 	status, stdout, _ := run(t, "", nil, "--format", "json", fifo)
 	if status != cli.ExitValid || !strings.Contains(stdout, `"type":"ZIP"`) {
 		t.Fatalf("status %d\n%s", status, stdout)
+	}
+}
+
+// A FIFO that never gets a writer does not hold up an interruption.
+func TestFIFOWithoutWriterIsInterruptible(t *testing.T) {
+	fifo := filepath.Join(t.TempDir(), "never.xml")
+	if err := mkfifo(fifo); err != nil {
+		t.Skip("no FIFOs here:", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	var stdout, stderr bytes.Buffer
+	cmd, err := cli.Parse([]string{fifo}, &stdout, &stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	status := cli.Run(ctx, cmd, options(t, nil, &stdout, &stderr))
+	if status != cli.ExitIncomplete || time.Since(start) > 5*time.Second {
+		t.Fatalf("status %d after %s", status, time.Since(start))
+	}
+}
+
+// Standard input is read up to the larger limit, so a document is not cut
+// short when MAX_PACKAGE_SIZE is below MAX_REQUEST_SIZE; and a document
+// refused as too large is still typed XML.
+func TestStandardInputLimits(t *testing.T) {
+	data, err := os.ReadFile(validItem)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, stdout, _ := run(t, string(data), func(o *cli.Options) { o.MaxPackageSize = 100 }, "-")
+	if status != cli.ExitValid {
+		t.Fatalf("status %d\n%s", status, stdout)
+	}
+	_, stdout, _ = run(t, string(data), smallDocuments(t), "--format", "json", "-")
+	if !strings.Contains(stdout, `"type":"XML"`) || !strings.Contains(stdout, `"code":"too_large"`) {
+		t.Fatalf("got %s", stdout)
 	}
 }
 
