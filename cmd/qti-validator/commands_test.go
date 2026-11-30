@@ -30,7 +30,8 @@ func TestCommands(t *testing.T) {
 		{"help", []string{"help"}, 0, "Usage: qti-validator COMMAND", ""},
 		{"--help", []string{"--help"}, 0, "Usage: qti-validator COMMAND", ""},
 		{"unknown command", []string{"check-all"}, 2, "", `unknown command "check-all"`},
-		{"serve -h", []string{"serve", "-h"}, 0, "", "Usage: qti-validator serve"},
+		{"serve -h", []string{"serve", "-h"}, 0, "Usage: qti-validator serve", ""},
+		{"serve with a flag", []string{"serve", "--addr", ":9090"}, 2, "", `unexpected argument "--addr"`},
 		{"serve with an argument", []string{"serve", "extra"}, 2, "", `unexpected argument "extra"`},
 		{"validate -h", []string{"validate", "-h"}, 0, "Usage: qti-validator validate", ""},
 		{"validate a valid package", []string{"validate", filepath.Join(examples, "valid.zip")}, 0, "", ""},
@@ -38,6 +39,7 @@ func TestCommands(t *testing.T) {
 		{"validate without a path", []string{"validate"}, 2, "", "no PATH to validate"},
 		{"version", []string{"version"}, 0, httpapi.Name + " " + httpapi.Version + "\nQTI versions: ", ""},
 		{"version with an unknown format", []string{"version", "--format", "yaml"}, 2, "", "--format must be text or json"},
+		{"version with an argument", []string{"version", "extra"}, 2, "", `unexpected argument "extra"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			status, stdout, stderr := runMain(tc.args...)

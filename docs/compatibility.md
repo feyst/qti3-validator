@@ -33,9 +33,9 @@ patch.
 
 ## Versions that are supported
 
-Only the latest release gets fixes; see [Security](../SECURITY.md). Exact
-versions are immutable on Docker Hub and ghcr.io; `X.Y`, `X` and `latest`
-move to the newest release they cover.
+Only the latest release gets fixes; see [Security](../SECURITY.md). An
+exact version is never pushed again once released (Docker Hub enforces it);
+`X.Y`, `X` and `latest` move to the newest release they cover.
 
 ## From 1.x to 2.0
 
@@ -45,8 +45,11 @@ started the service.
 
 - **`docker run` and Docker Compose without a `command`:** nothing changes;
   the image's default command is `serve`.
-- **A `command` or Kubernetes `args` that runs `/qti-validator`:** add
-  `serve`, for example `command: ["/qti-validator", "serve"]`.
+- **Kubernetes with `command: ["/qti-validator"]`:** add `serve`:
+  `command: ["/qti-validator", "serve"]`, or drop `command` and keep the
+  image's default.
+- **Docker Compose with a `command`:** there `command` replaces only the
+  image's default command, so it must be `command: ["serve"]`.
 - **The binary run by hand:** run `qti-validator serve`.
 
 `-check` and `-healthcheck`, which the image's build and `HEALTHCHECK` use,

@@ -86,25 +86,17 @@ func realMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 // serveCommand runs the HTTP service until a signal stops it.
 func serveCommand(args []string, stdout, stderr io.Writer) int {
-	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	flags.Usage = func() {
-		fmt.Fprint(flags.Output(), "Usage: qti-validator serve [--addr ADDR]\n\nRuns the HTTP service; see the README for its environment variables.\n\nFlags:\n")
-		flags.PrintDefaults()
-	}
-	addr := flags.String("addr", "", "address and port to listen on, instead of ADDR (default :8080)")
-	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
+	if len(args) > 0 {
+		switch args[0] {
+		case "-h", "-help", "--help":
+			fmt.Fprint(stdout, "Usage: qti-validator serve\n\nRuns the HTTP service. Its settings are environment variables, ADDR\nfor the address and port among them; see the README.\n")
 			return 0
 		}
-		return cli.ExitUsage
-	}
-	if flags.NArg() > 0 {
-		fmt.Fprintf(stderr, "qti-validator serve: unexpected argument %q\n", flags.Arg(0))
+		fmt.Fprintf(stderr, "qti-validator serve: unexpected argument %q; the service is configured by environment variables\n", args[0])
 		return cli.ExitUsage
 	}
 	log := slog.New(slog.NewJSONHandler(stdout, nil))
-	if err := run(log, *addr); err != nil {
+	if err := run(log); err != nil {
 		log.Error("fatal", "error", err)
 		return 1
 	}
@@ -129,15 +121,26 @@ func validateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) i
 	if cmd.ValidatorsDir != "" {
 		cfg.ValidatorsDir, cfg.ValidatorsDirSet = cmd.ValidatorsDir, true
 	}
-	// Only what goes wrong: the output is the findings.
+	// Only what goes wrong: the output is the findings. A file in the
+	// validators directory that is skipped is one of those things here.
 	log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	v, err := bootstrap.NewValidator(validatorOptions(log, cfg))
+	opts := validatorOptions(log, cfg)
+	opts.OnValidatorIgnored = func(file, reason string) {
+		log.Warn("ignored validators directory entry", "dir", cfg.ValidatorsDir, "file", file, "reason", reason)
+	}
+	v, err := bootstrap.NewValidator(opts)
 	if err != nil {
 		fmt.Fprintf(stderr, "qti-validator validate: %v\n", err)
 		return cli.ExitUsage
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// The first signal stops the validation; a second one, the default
+	// handling again, ends the process at once.
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
 	return cli.Run(ctx, cmd, cli.Options{
 		Validator:       v,
 		MaxDocumentSize: cfg.MaxRequestSize,
@@ -159,20 +162,22 @@ func validateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) i
 // JSON with --format json.
 func versionCommand(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("version", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	format := flags.String("format", "text", "text or json")
+	flags.SetOutput(stdout)
+	format := flags.String("format", "text", "text, or json as GET /version answers")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return cli.ExitUsage
 	}
+	if flags.NArg() > 0 {
+		fmt.Fprintf(stderr, "qti-validator version: unexpected argument %q\n", flags.Arg(0))
+		return cli.ExitUsage
+	}
 	info := httpapi.VersionInfo()
 	switch *format {
 	case "json":
-		enc := json.NewEncoder(stdout)
-		enc.SetIndent("", "  ")
-		_ = enc.Encode(info)
+		_ = json.NewEncoder(stdout).Encode(info)
 	case "text":
 		fmt.Fprintf(stdout, "%s %s\nQTI versions: %s (default %s)\n%s\n", info.Name, info.Version,
 			strings.Join(info.QTIVersions, ", "), info.DefaultQTIVersion, info.GoVersion)
@@ -263,17 +268,13 @@ func sizeToContainer(log *slog.Logger, cfg config.Config, env spoolEnv, hopts *h
 		"bodies_in_memory", httpapi.BodyMemory(hopts.MaxValidationMemory))
 }
 
-// run runs the service; a non-empty addr replaces ADDR.
-func run(log *slog.Logger, addr string) error {
+func run(log *slog.Logger) error {
 	// What follows from the number of CPUs follows from cpus, not from the
 	// GOMAXPROCS of the runtime, which is one more from here on.
 	cpus := addThread(log, os.Getenv("GOMAXPROCS"), runtime.GOMAXPROCS)
 	cfg, err := config.FromEnvFor(cpus)
 	if err != nil {
 		return err
-	}
-	if addr != "" {
-		cfg.Addr = addr
 	}
 
 	start := time.Now()

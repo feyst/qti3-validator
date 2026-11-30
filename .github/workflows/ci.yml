@@ -228,6 +228,45 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      # The image as users run it, before anything is pushed: the amd64
+      # image, built with the same arguments into the local Docker. The
+      # service starts by default, and `validate` gives the exit statuses its
+      # docs promise. The multi-platform build below reuses its layers.
+      - name: Build the image to test
+        if: steps.state.outputs.resume != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: qti3-validator:smoke
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+      - name: Smoke test of the image
+        if: steps.state.outputs.resume != 'true'
+        run: |
+          docker run --rm -v "$PWD/examples:/examples:ro" qti3-validator:smoke validate /examples/valid.zip
+          status=0
+          docker run --rm -v "$PWD/examples:/examples:ro" qti3-validator:smoke validate /examples/with-errors.zip > /dev/null || status=$?
+          if [ "$status" != 1 ]; then
+            echo "::error::validate of with-errors.zip exited with $status, not 1"
+            exit 1
+          fi
+          docker run -d --name smoke -p 18080:8080 qti3-validator:smoke
+          trap 'docker rm -f smoke > /dev/null' EXIT
+          ready=false
+          for _ in $(seq 50); do
+            if curl -sf localhost:18080/health > /dev/null; then ready=true; break; fi
+            sleep 0.2
+          done
+          if [ "$ready" != true ]; then
+            docker logs smoke
+            echo "::error::the service did not answer /health within 10 s"
+            exit 1
+          fi
+          curl -sf -H 'Content-Type: application/zip' --data-binary @examples/valid.zip localhost:18080/api/validate |
+            jq -e '.summary.outcome == "VALID"'
+
       # The Dockerfile cross-compiles, so arm64 needs no emulation.
       - id: build
         if: steps.state.outputs.resume != 'true'
@@ -272,29 +311,6 @@ jobs:
             docker buildx imagetools create "${args[@]}" "$source"
           fi
           echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
-
-      # The image as users run it: the service starts by default, and
-      # `validate` gives the exit status its docs promise. The amd64 image is
-      # loaded from the build cache the step above filled.
-      - name: Smoke test of the image
-        if: steps.state.outputs.resume != 'true'
-        run: |
-          docker buildx build --load --platform linux/amd64 --cache-from type=gha -t smoke .
-          docker run --rm -v "$PWD/examples:/examples:ro" smoke validate /examples/valid.zip
-          status=0
-          docker run --rm -v "$PWD/examples:/examples:ro" smoke validate /examples/with-errors.zip > /dev/null || status=$?
-          if [ "$status" != 1 ]; then
-            echo "::error::validate of with-errors.zip exited with $status, not 1"
-            exit 1
-          fi
-          docker run -d --name smoke -p 18080:8080 smoke
-          for _ in $(seq 50); do
-            curl -sf localhost:18080/health && break
-            sleep 0.2
-          done
-          curl -sf -H 'Content-Type: application/zip' --data-binary @examples/valid.zip localhost:18080/api/validate |
-            jq -e '.summary.outcome == "VALID"'
-          docker rm -f smoke
 
       # A signed statement of which workflow built the image from which
       # commit; check it with `gh attestation verify oci://<image> -R <repo>`.

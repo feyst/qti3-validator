@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"path"
 	"strconv"
 	"strings"
 
@@ -13,32 +14,60 @@ import (
 // outcomeIncomplete labels, in the text output, an input that has no report.
 const outcomeIncomplete = "INCOMPLETE"
 
-// writeText writes a line per input, with its findings under it, the most
-// severe first. With quiet, the VALID inputs are left out.
-func writeText(w io.Writer, results []result, quiet bool) {
-	width := 0
-	for _, r := range results {
-		width = max(width, min(len(r.input.name), 60))
+// writer writes the results of the inputs as they come, in the format of
+// the command, and the totals at the end.
+type writer struct {
+	w             io.Writer
+	format        string
+	quiet         bool
+	failOnWarning bool
+	enc           *json.Encoder
+}
+
+func newWriter(cmd Command, w io.Writer) *writer {
+	// The default encoder, as the service's: the same bytes as its reports.
+	return &writer{w: w, format: cmd.Format, quiet: cmd.Quiet, failOnWarning: cmd.FailOnWarning, enc: json.NewEncoder(w)}
+}
+
+func (o *writer) write(r result) {
+	switch o.format {
+	case FormatJSON:
+		o.writeJSON(r)
+	case FormatGitHub:
+		o.writeGitHub(r)
+	default:
+		o.writeText(r)
 	}
-	for _, r := range results {
-		if r.report == nil {
-			fmt.Fprintf(w, "%-*s  %s  %s: %s\n", width, r.input.name, outcomeIncomplete, r.code, r.message)
-			continue
+}
+
+// finish writes the totals, except in JSON, where every line is a report.
+func (o *writer) finish(results []result) {
+	if o.format != FormatJSON {
+		writeTotals(o.w, results, o.failOnWarning)
+	}
+}
+
+// writeText writes a line for the input, with its findings under it, the
+// most severe first. With quiet, a VALID input is left out.
+func (o *writer) writeText(r result) {
+	name := printable(r.input.name)
+	if r.report == nil {
+		fmt.Fprintf(o.w, "%s  %s  %s: %s\n", name, outcomeIncomplete, r.code, printable(r.message))
+		return
+	}
+	outcome := r.report.Summary.Outcome
+	if o.quiet && outcome == outcomeValid {
+		return
+	}
+	fmt.Fprintf(o.w, "%s  %s  %s\n", name, outcome, detail(r))
+	fs := findings(r.report)
+	for i := range fs {
+		f := &fs[i]
+		fmt.Fprintf(o.w, "  %s  %s  %s", printable(location(&f.item)), f.outcome, f.item.Code)
+		if f.item.Location.Path != "" {
+			fmt.Fprintf(o.w, "  %s", printable(f.item.Location.Path))
 		}
-		outcome := r.report.Summary.Outcome
-		if quiet && outcome == outcomeValid {
-			continue
-		}
-		fmt.Fprintf(w, "%-*s  %s  %s\n", width, r.input.name, outcome, detail(r))
-		fs := findings(r.report)
-		for i := range fs {
-			f := &fs[i]
-			fmt.Fprintf(w, "  %s  %s  %s", location(f.item), f.outcome, f.item.Code)
-			if f.item.Location.Path != "" {
-				fmt.Fprintf(w, "  %s", f.item.Location.Path)
-			}
-			fmt.Fprintf(w, "\n    %s\n", oneLine(f.item.Message))
-		}
+		fmt.Fprintf(o.w, "\n    %s\n", printable(f.item.Message))
 	}
 }
 
@@ -72,7 +101,7 @@ func detail(r result) string {
 
 // location is where a finding is: its resource, with line and column when
 // known.
-func location(it report.Item) string {
+func location(it *report.Item) string {
 	loc := it.Location.Resource
 	if it.Location.Line > 0 {
 		loc += ":" + strconv.Itoa(it.Location.Line)
@@ -83,7 +112,18 @@ func location(it report.Item) string {
 	return loc
 }
 
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+// printable is s on one line, without control characters: names and
+// messages come from the files, and must neither break the output into
+// lines nor reach the terminal as escape sequences.
+func printable(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
+}
 
 // writeTotals writes the line that counts the inputs by verdict.
 func writeTotals(w io.Writer, results []result, failOnWarning bool) {
@@ -109,23 +149,19 @@ func writeTotals(w io.Writer, results []result, failOnWarning bool) {
 	fmt.Fprintln(w, line)
 }
 
-// writeJSONLines writes one line per input: its report, as POST
-// /api/validate answers it, or for an input without a report the error the
-// service would answer, with the input's name.
-func writeJSONLines(w io.Writer, results []result) {
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	for _, r := range results {
-		if r.report != nil {
-			_ = enc.Encode(r.report)
-			continue
-		}
-		_ = enc.Encode(struct {
-			Input   inputJSON `json:"input"`
-			Code    string    `json:"code"`
-			Message string    `json:"message"`
-		}{inputJSON{r.input.name, r.input.typeName()}, r.code, r.message})
+// writeJSON writes the input's line: its report, as POST /api/validate
+// answers it, or for an input without a report the error the service
+// would answer, with the input's name.
+func (o *writer) writeJSON(r result) {
+	if r.report != nil {
+		_ = o.enc.Encode(r.report)
+		return
 	}
+	_ = o.enc.Encode(struct {
+		Input   inputJSON `json:"input"`
+		Code    string    `json:"code"`
+		Message string    `json:"message"`
+	}{inputJSON{r.input.name, r.typeName()}, r.code, r.message})
 }
 
 type inputJSON struct {
@@ -133,58 +169,60 @@ type inputJSON struct {
 	Type string `json:"type,omitempty"`
 }
 
-// typeName is the report's input type: XML or ZIP, unknown for standard
-// input that could not be read.
-func (in input) typeName() string {
-	switch in.kind {
-	case kindDocument:
-		return "XML"
-	case kindArchive, kindFolder:
+// typeName is the report's input type: ZIP for a package, XML for a
+// document, unknown for an input that could not be opened.
+func (r result) typeName() string {
+	switch {
+	case r.isPackage || r.input.kind == kindFolder:
 		return "ZIP"
-	case kindStdin:
+	case r.code == "unreadable" || r.input.kind == kindStdin || r.input.kind == kindUnreadable:
+		return ""
 	}
-	return ""
+	return "XML"
 }
 
 // writeGitHub writes a workflow command per finding, which GitHub Actions
 // shows as an annotation on the file and line:
 // https://docs.github.com/actions/reference/workflow-commands-for-github-actions
-func writeGitHub(w io.Writer, results []result) {
-	for _, r := range results {
-		if r.report == nil {
-			annotate(w, "error", r.input.filePath(""), 0, 0, r.code, r.message)
+func (o *writer) writeGitHub(r result) {
+	if r.report == nil {
+		annotate(o.w, "error", r.input.filePath(""), 0, 0, r.code, r.message)
+		return
+	}
+	fs := findings(r.report)
+	for i := range fs {
+		f := &fs[i]
+		level := "error"
+		if f.outcome == outcomeWarning {
+			level = "warning"
+		}
+		resource := f.item.Location.Resource
+		if r.isPackage && r.input.kind != kindFolder {
+			// A file inside a ZIP has no path in the repository: the
+			// annotation goes on the ZIP, and its message says where.
+			msg := f.item.Message
+			if resource != "" {
+				msg = location(&f.item) + ": " + msg
+			}
+			annotate(o.w, level, r.input.filePath(""), 0, 0, f.item.Code, msg)
 			continue
 		}
-		fs := findings(r.report)
-		for i := range fs {
-			f := &fs[i]
-			level := "error"
-			if f.outcome == outcomeWarning {
-				level = "warning"
-			}
-			msg := f.item.Message
-			file := r.input.filePath(f.item.Location.Resource)
-			if r.input.kind == kindArchive && f.item.Location.Resource != "" {
-				// A file inside a ZIP has no path in the repository; the
-				// annotation goes on the ZIP and names the file.
-				msg = f.item.Location.Resource + ": " + msg
-			}
-			annotate(w, level, file, f.item.Location.Line, f.item.Location.Column, f.item.Code, msg)
-		}
+		annotate(o.w, level, r.input.filePath(resource), f.item.Location.Line, f.item.Location.Column, f.item.Code, f.item.Message)
 	}
 }
 
-// filePath is the path in the repository of a finding's resource: the
-// document, the file in an unpacked package, or the ZIP.
+// filePath is the path of a finding's file as given on the command line:
+// the document, the file in an unpacked package, or the ZIP. Empty for
+// standard input.
 func (in input) filePath(resource string) string {
 	switch in.kind {
 	case kindFolder:
 		// A resource in a package is written from its root: /items/a.xml.
 		if r := strings.TrimPrefix(resource, "/"); r != "" {
-			return in.name + "/" + r
+			return path.Join(in.name, r)
 		}
 		return in.name
-	case kindDocument, kindArchive:
+	case kindFile, kindUnreadable:
 		return in.name
 	case kindStdin:
 	}

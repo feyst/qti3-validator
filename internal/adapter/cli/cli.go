@@ -34,8 +34,9 @@ const (
 	// exist or holds nothing to validate. Nothing was validated.
 	ExitUsage = 2
 	// ExitIncomplete: an input could not be validated to the end: it is too
-	// large, too complex, could not be read, or the validator failed. It
-	// wins over ExitInvalid, as the verdict on that input is unknown.
+	// large, too complex, could not be read, or the validator failed; or
+	// the run was interrupted. It wins over ExitInvalid, as a verdict is
+	// unknown.
 	ExitIncomplete = 3
 )
 
@@ -87,7 +88,7 @@ Flags:
   -q, --quiet                 leave out the inputs that are VALID
 
 Exit status: 0 everything passed, 1 an input is invalid, 2 a usage error,
-3 an input could not be validated to the end.
+3 an input could not be validated to the end, or the run was interrupted.
 
 Limits such as MAX_FILE_SIZE and MAX_ERRORS come from the same environment
 variables as the service.
@@ -208,14 +209,18 @@ type Options struct {
 // result is what one input gave: a report, or an error that kept it from
 // one (code and message, as the service's error bodies have them).
 type result struct {
-	input   input
-	report  *report.Report
-	code    string
-	message string
+	input     input
+	isPackage bool // what the input turned out to be; false when it was not opened
+	report    *report.Report
+	code      string
+	message   string
 }
 
-// Run validates the inputs of cmd and writes what it found. It returns the
-// exit status.
+// Run validates the inputs of cmd and writes what it found, input by input
+// in their order, each as soon as it and those before it are done. It
+// returns the exit status. When ctx is done, as on Ctrl-C, no further input
+// is started, the inputs that were not finished are left out, and the
+// status is ExitIncomplete.
 func Run(ctx context.Context, cmd Command, opts Options) int {
 	if opts.Now == nil {
 		opts.Now = time.Now
@@ -225,31 +230,51 @@ func Run(ctx context.Context, cmd Command, opts Options) int {
 		fmt.Fprintf(opts.Stderr, "qti-validator validate: %v\n", err)
 		return ExitUsage
 	}
-	results := make([]result, len(inputs))
+	done := make([]chan result, len(inputs))
+	for i := range done {
+		done[i] = make(chan result, 1)
+	}
 	work := make(chan int)
 	var wg sync.WaitGroup
 	for range max(1, opts.Concurrency) {
 		wg.Go(func() {
 			for i := range work {
-				results[i] = validate(ctx, inputs[i], cmd, opts)
+				done[i] <- validate(ctx, inputs[i], cmd, opts)
 			}
 		})
 	}
-	for i := range inputs {
-		work <- i
-	}
-	close(work)
-	wg.Wait()
+	go func() {
+		defer close(work)
+		for i := range inputs {
+			select {
+			case work <- i:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
 
-	switch cmd.Format {
-	case FormatJSON:
-		writeJSONLines(opts.Stdout, results)
-	case FormatGitHub:
-		writeGitHub(opts.Stdout, results)
-		writeTotals(opts.Stdout, results, cmd.FailOnWarning)
-	default:
-		writeText(opts.Stdout, results, cmd.Quiet)
-		writeTotals(opts.Stdout, results, cmd.FailOnWarning)
+	out := newWriter(cmd, opts.Stdout)
+	var results []result
+	for i := range inputs {
+		var r result
+		select {
+		case r = <-done[i]:
+		case <-ctx.Done():
+		}
+		// A validation the interruption stopped has no verdict to show.
+		if ctx.Err() != nil {
+			break
+		}
+		out.write(r)
+		results = append(results, r)
+	}
+	wg.Wait()
+	out.finish(results)
+	if ctx.Err() != nil {
+		fmt.Fprintf(opts.Stderr, "qti-validator validate: interrupted; %d of %d inputs not validated\n",
+			len(inputs)-len(results), len(inputs))
+		return ExitIncomplete
 	}
 	return exitStatus(results, cmd.FailOnWarning)
 }
@@ -257,11 +282,11 @@ func Run(ctx context.Context, cmd Command, opts Options) int {
 // validate validates one input.
 func validate(ctx context.Context, in input, cmd Command, opts Options) result {
 	meta := report.Meta{Generator: opts.Generator, InputName: in.name, Now: opts.Now()}
-	src, err := open(in, opts)
+	src, err := open(ctx, in, opts)
 	if err != nil {
-		var tl *tooLargeError
-		if errors.As(err, &tl) {
-			return result{input: in, code: string(qti.CodeTooLarge), message: tl.Error()}
+		var le *limitError
+		if errors.As(err, &le) {
+			return result{input: in, code: le.code, message: le.msg}
 		}
 		return result{input: in, code: "unreadable", message: err.Error()}
 	}
@@ -272,10 +297,10 @@ func validate(ctx context.Context, in input, cmd Command, opts Options) result {
 		})
 		if res.Outcome == qti.OutcomeTooLarge {
 			last := res.Errors[len(res.Errors)-1]
-			return result{input: in, code: string(last.Code), message: last.Message}
+			return result{input: in, isPackage: true, code: string(last.Code), message: last.Message}
 		}
 		r := report.ForPackage(res, meta)
-		return result{input: in, report: &r}
+		return result{input: in, isPackage: true, report: &r}
 	}
 	res := opts.Validator.ValidateDocument(ctx, app.ValidateDocument{
 		Document: src.reader, Size: src.size, Version: cmd.Version,

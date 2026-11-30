@@ -25,14 +25,15 @@ writes the same reports.
 
 | PATH | Validated as |
 | --- | --- |
-| `item.xml` | One document |
-| `toets.zip` | A package |
-| A directory with an `imsmanifest.xml` | An unpacked package: it gets exactly the checks its ZIP gets |
-| Any other directory | Every `.xml` and `.zip` in it and below it, one by one, and every directory below it with an `imsmanifest.xml` as one package. Hidden directories, such as `.git`, are skipped, and symbolic links are not followed |
+| A file, such as `item.xml` or `toets.zip` | A package when it starts as a ZIP does, whatever its name; else a document. The service tells them apart the same way |
+| A directory with an `imsmanifest.xml` | An unpacked package. It is zipped, and gets exactly the checks and limits its ZIP gets: `MAX_PACKAGE_SIZE` applies to that ZIP, `MAX_FILES` and the others to its files. Hidden files and directories are left out |
+| Any other directory | Every `.xml` and `.zip` in it and below it, one by one, and every directory below it with an `imsmanifest.xml` as one package. Hidden files and directories, such as `.git`, are skipped. A directory below it that cannot be read is an input that could not be validated |
 | `-` | Standard input: a package when it starts as a ZIP does, else a document |
 
-The inputs are validated in the order of the command line, a directory's in
-lexical order, `MAX_CONCURRENT` at a time. A path that does not exist, or a
+A path on the command line may be a symbolic link; links below it are not
+followed. The inputs are validated `MAX_CONCURRENT` at a time, and written
+in the order of the command line, a directory's in lexical order, each as
+soon as it and those before it are done. A path that does not exist, or a
 directory with nothing to validate, is a usage error and nothing is
 validated.
 
@@ -52,7 +53,11 @@ Flags may come before or after the paths.
 The limits come from the same environment variables as the service:
 `MAX_REQUEST_SIZE` for a document, `MAX_PACKAGE_SIZE`, `MAX_FILES`,
 `MAX_FILE_SIZE`, `MAX_UNCOMPRESSED_SIZE`, `MAX_ERRORS`, `MAX_DEPTH` and
-`MAX_CONCURRENT`. See [Configuration](../README.md#configuration).
+`MAX_CONCURRENT`. See [Configuration](../README.md#configuration). What only
+the service needs does not apply: `MAX_QUEUE`, `MAX_SPOOL_SIZE`,
+`MAX_VALIDATION_MEMORY` and `REQUEST_TIMEOUT`. Standard input and unpacked
+packages go through temporary files in `TMPDIR`, as uploads do in the
+service.
 
 ### Exit status
 
@@ -60,8 +65,8 @@ The limits come from the same environment variables as the service:
 | --- | --- |
 | `0` | Every input passed: `VALID` or `WARNING` (`VALID` only, with `--fail-on warning`) |
 | `1` | An input is invalid: `ERROR` or `FATAL`, or `WARNING` with `--fail-on warning` |
-| `2` | A usage error: an unknown flag or value, no PATH, a PATH that does not exist or holds nothing to validate, or validators in `--validators-dir` that do not compile. Nothing was validated |
-| `3` | An input could not be validated to the end: larger than a limit (`too_large`), too complex (`EXCEPTION`, `too_complex`), unreadable, or the validator failed. This wins over `1`, as the verdict on that input is unknown |
+| `2` | A usage error: an unknown flag or value, no PATH, a PATH that does not exist or holds nothing to validate, an environment variable with an invalid value, or validators in `--validators-dir` that do not compile. Nothing was validated |
+| `3` | An input could not be validated to the end: larger than a limit (`too_large`, `too_many_files`), too complex (`EXCEPTION`, `too_complex`), unreadable, or the validator failed; or the run was interrupted (Ctrl-C, `SIGTERM`), when the inputs not finished are left out and stderr says how many. This wins over `1`, as a verdict is unknown. A second Ctrl-C ends the process at once |
 
 ### Output
 
@@ -103,8 +108,9 @@ qti-validator validate --format json content/ | jq -c '{name: .input.name, outco
 per finding, which GitHub Actions shows as an annotation on the file and
 line: `::error` for `ERROR`, `FATAL` and `EXCEPTION`, `::warning` for
 `WARNING`, then the totals. A finding in a file of an unpacked package is
-annotated on that file; one inside a ZIP on the ZIP, with the file named in
-the message.
+annotated on that file; one inside a ZIP on the ZIP, with the file, line and
+column in the message. Annotations take the paths as given, so run it from
+the root of the repository with relative paths.
 
 ## In Docker
 
@@ -131,15 +137,16 @@ GitHub Actions:
       ghcr.io/feyst/qti3-validator:2 validate --format github content/
 ```
 
-GitLab CI:
+The image has no shell, so it cannot be the image of a CI job that runs a
+script, as GitLab's `image:` does; run it with Docker from the job instead.
+GitLab CI, with Docker in Docker:
 
 ```yaml
 validate-qti:
-  image:
-    name: ghcr.io/feyst/qti3-validator:2
-    entrypoint: [""]
+  image: docker:27
+  services: [docker:27-dind]
   script:
-    - /qti-validator validate content/
+    - docker run --rm -v "$PWD:/data:ro" -w /data ghcr.io/feyst/qti3-validator:2 validate content/
 ```
 
 Pin the major version (`:2`) or an exact one (`:2.0.0`); see

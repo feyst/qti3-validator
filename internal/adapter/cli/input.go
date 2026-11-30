@@ -2,12 +2,13 @@ package cli
 
 import (
 	"archive/zip"
-	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -16,10 +17,10 @@ import (
 type kind int
 
 const (
-	kindDocument kind = iota // an XML file
-	kindArchive              // a ZIP file
-	kindFolder               // a directory with imsmanifest.xml: an unpacked package
-	kindStdin                // standard input, a document or a package
+	kindFile       kind = iota // a file: a package when it is a ZIP, else a document
+	kindFolder                 // a directory with imsmanifest.xml: an unpacked package
+	kindStdin                  // standard input, a document or a package
+	kindUnreadable             // a directory below a PATH that could not be read
 )
 
 // manifestName is the file that makes a directory a package.
@@ -27,14 +28,17 @@ const manifestName = "imsmanifest.xml"
 
 // input is one thing to validate.
 type input struct {
-	name string // as the report and the output name it
-	path string // on disk; empty for standard input
+	name string // as the report and the output name it: the path as given, cleaned
+	path string // on disk, symbolic links of the command line resolved; empty for standard input
 	kind kind
+	err  error // why a kindUnreadable input could not be read
 }
 
 // collect turns the paths of the command line into inputs, in their order,
 // with the inputs found in a directory in lexical order. A path that does
-// not exist, or a directory with nothing to validate, is an error.
+// not exist, or a directory with nothing to validate, is an error; a
+// directory below a PATH that cannot be read is an input that could not be
+// validated.
 func collect(paths []string) ([]input, error) {
 	var inputs []input
 	for _, p := range paths {
@@ -42,15 +46,22 @@ func collect(paths []string) ([]input, error) {
 			inputs = append(inputs, input{name: "stdin", kind: kindStdin})
 			continue
 		}
-		info, err := os.Stat(p)
+		name := filepath.ToSlash(filepath.Clean(p))
+		// A path named on the command line may be a symbolic link, to a
+		// package directory for example; links below it are not followed.
+		target, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			return nil, err
+		}
+		info, err := os.Stat(target)
 		if err != nil {
 			return nil, err
 		}
 		if !info.IsDir() {
-			inputs = append(inputs, fileInput(p))
+			inputs = append(inputs, input{name: name, path: target, kind: kindFile})
 			continue
 		}
-		found, err := walk(p)
+		found, err := walk(name, target)
 		if err != nil {
 			return nil, err
 		}
@@ -62,54 +73,66 @@ func collect(paths []string) ([]input, error) {
 	return inputs, nil
 }
 
-// fileInput is a file named on the command line: a package when its name
-// ends in .zip, else a document. Content is not sniffed: a file named on
-// the command line is what its name says.
-func fileInput(p string) input {
-	k := kindDocument
-	if strings.EqualFold(filepath.Ext(p), ".zip") {
-		k = kindArchive
+// walk finds the inputs in the directory dir, named name: the directory
+// itself when it holds an imsmanifest.xml, else every .xml and .zip below
+// it, where a directory with an imsmanifest.xml is one input. Hidden files
+// and directories, such as .git, are skipped, and symbolic links are not
+// followed.
+func walk(name, dir string) ([]input, error) {
+	if isPackageDir(dir) {
+		return []input{{name: name, path: dir, kind: kindFolder}}, nil
 	}
-	return input{name: filepath.ToSlash(p), path: p, kind: k}
+	w := walker{name: name, dir: dir}
+	err := filepath.WalkDir(dir, w.visit)
+	return w.inputs, err
 }
 
-// walk finds the inputs in a directory: the directory itself when it holds
-// an imsmanifest.xml, else every .xml and .zip below it, where a directory
-// with an imsmanifest.xml is one input. Hidden directories, such as .git,
-// are skipped, and symbolic links are not followed.
-func walk(root string) ([]input, error) {
-	if isPackageDir(root) {
-		return []input{{name: filepath.ToSlash(root), path: root, kind: kindFolder}}, nil
+// walker collects the inputs below a directory.
+type walker struct {
+	name, dir string
+	inputs    []input
+}
+
+func (w *walker) visit(p string, d fs.DirEntry, err error) error {
+	rel, relErr := filepath.Rel(w.dir, p)
+	if relErr != nil {
+		return relErr
 	}
-	var inputs []input
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if p != root && strings.HasPrefix(d.Name(), ".") {
-				return filepath.SkipDir
-			}
-			if p != root && isPackageDir(p) {
-				inputs = append(inputs, input{name: filepath.ToSlash(p), path: p, kind: kindFolder})
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		switch strings.ToLower(filepath.Ext(p)) {
-		case ".xml", ".zip":
-			inputs = append(inputs, fileInput(p))
+	inName := path.Join(w.name, filepath.ToSlash(rel))
+	switch {
+	case err != nil && p == w.dir:
+		return err
+	case err != nil:
+		w.inputs = append(w.inputs, input{name: inName, path: p, kind: kindUnreadable, err: err})
+		return skipIfDir(d)
+	case p != w.dir && strings.HasPrefix(d.Name(), "."):
+		return skipIfDir(d)
+	case d.IsDir():
+		if p != w.dir && isPackageDir(p) {
+			w.inputs = append(w.inputs, input{name: inName, path: p, kind: kindFolder})
+			return filepath.SkipDir
 		}
 		return nil
-	})
-	return inputs, err
+	case !d.Type().IsRegular():
+		return nil
+	}
+	switch strings.ToLower(filepath.Ext(p)) {
+	case ".xml", ".zip":
+		w.inputs = append(w.inputs, input{name: inName, path: p, kind: kindFile})
+	}
+	return nil
+}
+
+// skipIfDir skips a directory entry, and with it what is below it.
+func skipIfDir(d fs.DirEntry) error {
+	if d != nil && d.IsDir() {
+		return filepath.SkipDir
+	}
+	return nil
 }
 
 func isPackageDir(dir string) bool {
-	info, err := os.Stat(filepath.Join(dir, manifestName))
+	info, err := os.Lstat(filepath.Join(dir, manifestName))
 	return err == nil && info.Mode().IsRegular()
 }
 
@@ -119,123 +142,154 @@ type source struct {
 	reader    io.Reader   // a document; an io.Seeker too
 	readerAt  io.ReaderAt // a package
 	size      int64
-	closer    io.Closer
+	closers   []func() error
 }
 
 func (s source) close() {
-	if s.closer != nil {
-		_ = s.closer.Close()
+	for _, c := range s.closers {
+		_ = c()
 	}
 }
 
-// tooLargeError is an input over a limit before validation starts.
-type tooLargeError struct{ msg string }
+// limitError is an input over a limit before validation starts, with the
+// code the service answers for it.
+type limitError struct {
+	code string
+	msg  string
+}
 
-func (e *tooLargeError) Error() string { return e.msg }
+func (e *limitError) Error() string { return e.msg }
 
 // open opens an input for validation.
-func open(in input, opts Options) (source, error) {
+func open(ctx context.Context, in input, opts Options) (source, error) {
 	switch in.kind {
+	case kindUnreadable:
+		return source{}, in.err
 	case kindStdin:
-		return openStdin(opts)
-	case kindFolder:
-		data, err := zipFolder(in.path, opts)
+		f, err := spoolStdin(ctx, opts)
 		if err != nil {
 			return source{}, err
 		}
-		return source{isPackage: true, readerAt: bytes.NewReader(data), size: int64(len(data))}, nil
+		return fromFile(f, opts, removeOnClose(f))
+	case kindFolder:
+		f, err := zipFolder(in.path, opts)
+		if err != nil {
+			return source{}, err
+		}
+		return fromFile(f, opts, removeOnClose(f))
+	case kindFile:
 	}
 	f, err := os.Open(in.path)
 	if err != nil {
 		return source{}, err
 	}
+	return fromFile(f, opts, f.Close)
+}
+
+func removeOnClose(f *os.File) func() error {
+	return func() error { return errors.Join(f.Close(), os.Remove(f.Name())) }
+}
+
+// fromFile is the source of an opened file: a package when it starts as a
+// ZIP does, whatever its name, else a document, as the service tells them
+// apart.
+func fromFile(f *os.File, opts Options, closer func() error) (source, error) {
 	info, err := f.Stat()
 	if err != nil {
-		_ = f.Close()
+		_ = closer()
 		return source{}, err
 	}
 	size := info.Size()
-	if in.kind == kindArchive {
+	if isZIP(f) {
 		if size > opts.MaxPackageSize {
-			_ = f.Close()
-			return source{}, &tooLargeError{fmt.Sprintf("package is %d bytes, larger than the configured MAX_PACKAGE_SIZE of %d", size, opts.MaxPackageSize)}
+			_ = closer()
+			return source{}, &limitError{codeTooLarge, "package is larger than the configured MAX_PACKAGE_SIZE"}
 		}
-		return source{isPackage: true, readerAt: f, size: size, closer: f}, nil
+		return source{isPackage: true, readerAt: f, size: size, closers: []func() error{closer}}, nil
 	}
 	// As the service does: the validator reports a document over its
 	// limit, and one byte more is enough for it to tell.
 	n := min(size, opts.MaxDocumentSize+1)
-	return source{reader: io.NewSectionReader(f, 0, n), size: n, closer: f}, nil
+	return source{reader: io.NewSectionReader(f, 0, n), size: n, closers: []func() error{closer}}, nil
 }
 
-// openStdin reads standard input, up to one byte past MAX_PACKAGE_SIZE, and
-// takes it for a package when it starts as a ZIP does.
-func openStdin(opts Options) (source, error) {
-	data, err := io.ReadAll(io.LimitReader(opts.Stdin, opts.MaxPackageSize+1))
-	if err != nil {
-		return source{}, err
-	}
-	if isZIP(data) {
-		if int64(len(data)) > opts.MaxPackageSize {
-			return source{}, &tooLargeError{fmt.Sprintf("standard input is larger than the configured MAX_PACKAGE_SIZE of %d", opts.MaxPackageSize)}
-		}
-		return source{isPackage: true, readerAt: bytes.NewReader(data), size: int64(len(data))}, nil
-	}
-	n := min(int64(len(data)), opts.MaxDocumentSize+1)
-	return source{reader: bytes.NewReader(data[:n]), size: n}, nil
-}
+// codeTooLarge is the service's code for an input over a size limit.
+const codeTooLarge = "too_large"
 
-// isZIP reports whether data starts with a ZIP signature, as the service
-// tells a package from a document.
-func isZIP(data []byte) bool {
-	if len(data) < 4 {
-		return false
-	}
-	switch string(data[:4]) {
+// isZIP reports whether f starts with a ZIP signature: a local file header,
+// the end of central directory record of an empty archive, or the marker of
+// a spanned archive.
+func isZIP(f io.ReaderAt) bool {
+	var magic [4]byte
+	n, _ := f.ReadAt(magic[:], 0)
+	switch string(magic[:n]) {
 	case "PK\x03\x04", "PK\x05\x06", "PK\x07\x08":
 		return true
 	}
 	return false
 }
 
-// zipFolder packs an unpacked package into a ZIP in memory, so that it gets
-// the very checks a ZIP gets. Its files are stored, not compressed; a
-// folder with more files than MAX_FILES, or more bytes than
-// MAX_PACKAGE_SIZE, is too large, as the ZIP of it would be.
-func zipFolder(dir string, opts Options) ([]byte, error) {
-	// Within the directory only: a symbolic link out of it is not followed.
+// spoolStdin copies standard input to a temporary file, up to one byte past
+// MAX_PACKAGE_SIZE, and gives up when ctx is done: a read of a terminal or
+// a pipe does not look at the context itself.
+func spoolStdin(ctx context.Context, opts Options) (*os.File, error) {
+	f, err := os.CreateTemp("", "qti-validator-stdin-*")
+	if err != nil {
+		return nil, err
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(f, io.LimitReader(opts.Stdin, opts.MaxPackageSize+1))
+		done <- err
+	}()
+	select {
+	case err = <-done:
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+	if err != nil {
+		_ = removeOnClose(f)()
+		return nil, err
+	}
+	return f, nil
+}
+
+// zipFolder packs an unpacked package into a temporary ZIP, compressed, so
+// that it gets the very checks and limits its ZIP gets: MAX_PACKAGE_SIZE
+// applies to the ZIP, and the validator counts the entries against
+// MAX_FILES and their sizes against MAX_FILE_SIZE and
+// MAX_UNCOMPRESSED_SIZE. Hidden files and directories are left out, and
+// symbolic links are not followed.
+func zipFolder(dir string, opts Options) (*os.File, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	files, total := 0, int64(0)
-	maxFiles := opts.PackageLimits.MaxFiles
+	out, err := os.CreateTemp("", "qti-validator-package-*.zip")
+	if err != nil {
+		return nil, err
+	}
+	fail := func(err error) (*os.File, error) {
+		_ = removeOnClose(out)()
+		return nil, err
+	}
+	written := &countingWriter{w: out, limit: opts.MaxPackageSize}
+	zw := zip.NewWriter(written)
 	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && p != "." && strings.HasPrefix(d.Name(), ".") {
-			return fs.SkipDir
+		if p != "." && strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
 		}
 		if d.IsDir() || !d.Type().IsRegular() {
 			return nil
 		}
-		files++
-		if maxFiles > 0 && files > maxFiles {
-			return &tooLargeError{fmt.Sprintf("%s has more than the configured MAX_FILES of %d files", dir, maxFiles)}
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		total += info.Size()
-		if total > opts.MaxPackageSize {
-			return &tooLargeError{fmt.Sprintf("%s holds more than the configured MAX_PACKAGE_SIZE of %d bytes", dir, opts.MaxPackageSize)}
-		}
-		w, err := zw.CreateHeader(&zip.FileHeader{Name: p, Method: zip.Store})
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: p, Method: zip.Deflate})
 		if err != nil {
 			return err
 		}
@@ -246,11 +300,31 @@ func zipFolder(dir string, opts Options) ([]byte, error) {
 		_, err = io.Copy(w, f)
 		return errors.Join(err, f.Close())
 	})
+	if err == nil {
+		err = zw.Close()
+	}
+	if errors.Is(err, errPackageTooLarge) {
+		return fail(&limitError{codeTooLarge, "package is larger than the configured MAX_PACKAGE_SIZE"})
+	}
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
-	if err := zw.Close(); err != nil {
-		return nil, err
+	return out, nil
+}
+
+var errPackageTooLarge = errors.New("package is larger than MAX_PACKAGE_SIZE")
+
+// countingWriter fails once more than limit bytes are written.
+type countingWriter struct {
+	w     io.Writer
+	n     int64
+	limit int64
+}
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	c.n += int64(len(p))
+	if c.n > c.limit {
+		return 0, errPackageTooLarge
 	}
-	return buf.Bytes(), nil
+	return c.w.Write(p)
 }
