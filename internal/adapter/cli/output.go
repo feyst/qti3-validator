@@ -122,7 +122,13 @@ func printable(s string) string {
 		}
 		return r
 	}, s)
-	return strings.Join(strings.Fields(s), " ")
+	s = strings.Join(strings.Fields(s), " ")
+	// A line that starts with :: is a command to GitHub Actions; a name
+	// from the files must not give one.
+	if strings.HasPrefix(s, "::") {
+		s = "./" + s
+	}
+	return s
 }
 
 // writeTotals writes the line that counts the inputs by verdict.
@@ -175,7 +181,7 @@ func (r result) typeName() string {
 	switch {
 	case r.isPackage || r.input.kind == kindFolder:
 		return "ZIP"
-	case r.code == "unreadable" || r.input.kind == kindStdin || r.input.kind == kindUnreadable:
+	case r.code == "unreadable" || r.input.kind == kindStdin || r.input.kind == kindStream || r.input.kind == kindUnreadable:
 		return ""
 	}
 	return "XML"
@@ -224,12 +230,19 @@ func (in input) filePath(resource string) string {
 		return in.name
 	case kindFile, kindUnreadable:
 		return in.name
-	case kindStdin:
+	case kindStdin, kindStream:
 	}
 	return ""
 }
 
 func annotate(w io.Writer, level, file string, line, col int, title, msg string) {
+	if file == "" && line > 0 {
+		pos := strconv.Itoa(line)
+		if col > 0 {
+			pos += ":" + strconv.Itoa(col)
+		}
+		msg = pos + ": " + msg
+	}
 	var props []string
 	if file != "" {
 		props = append(props, "file="+escapeProperty(file))

@@ -28,7 +28,7 @@ writes the same reports.
 | A file, such as `item.xml` or `toets.zip` | A package when it starts as a ZIP does, whatever its name; else a document. The service tells them apart the same way |
 | A directory with an `imsmanifest.xml` | An unpacked package. It is zipped, and gets exactly the checks and limits its ZIP gets: `MAX_PACKAGE_SIZE` applies to that ZIP, `MAX_FILES` and the others to its files. Hidden files and directories are left out |
 | Any other directory | Every `.xml` and `.zip` in it and below it, one by one, and every directory below it with an `imsmanifest.xml` as one package. Hidden files and directories, such as `.git`, are skipped. A directory below it that cannot be read is an input that could not be validated |
-| `-` | Standard input: a package when it starts as a ZIP does, else a document |
+| `-` | Standard input: a package when it starts as a ZIP does, else a document. A FIFO or a device named as PATH, such as `<(...)`, is read the same way |
 
 A path on the command line may be a symbolic link; links below it are not
 followed. The inputs are validated `MAX_CONCURRENT` at a time, and written
@@ -65,8 +65,8 @@ service.
 | --- | --- |
 | `0` | Every input passed: `VALID` or `WARNING` (`VALID` only, with `--fail-on warning`) |
 | `1` | An input is invalid: `ERROR` or `FATAL`, or `WARNING` with `--fail-on warning` |
-| `2` | A usage error: an unknown flag or value, no PATH, a PATH that does not exist or holds nothing to validate, an environment variable with an invalid value, or validators in `--validators-dir` that do not compile. Nothing was validated |
-| `3` | An input could not be validated to the end: larger than a limit (`too_large`, `too_many_files`), too complex (`EXCEPTION`, `too_complex`), unreadable, or the validator failed; or the run was interrupted (Ctrl-C, `SIGTERM`), when the inputs not finished are left out and stderr says how many. This wins over `1`, as a verdict is unknown. A second Ctrl-C ends the process at once |
+| `2` | A usage error: an unknown flag or value, no PATH, a PATH that does not exist, cannot be read or holds nothing to validate, an environment variable with an invalid value, or validators in `--validators-dir` that do not compile. Nothing was validated |
+| `3` | An input could not be validated to the end: larger than a limit (`too_large`, `too_many_files`), too complex (`EXCEPTION`, `too_complex`), unreadable, or the validator failed; or the run was interrupted (Ctrl-C, `SIGTERM`), when the inputs not finished are left out and stderr says how many. This wins over `1`, as a verdict is unknown. A second Ctrl-C ends the process at once, and may leave a temporary file behind |
 
 ### Output
 
@@ -110,7 +110,8 @@ line: `::error` for `ERROR`, `FATAL` and `EXCEPTION`, `::warning` for
 `WARNING`, then the totals. A finding in a file of an unpacked package is
 annotated on that file; one inside a ZIP on the ZIP, with the file, line and
 column in the message. Annotations take the paths as given, so run it from
-the root of the repository with relative paths.
+the root of the repository with relative paths. GitHub shows at most ten
+annotations of each kind per step; the log has them all.
 
 ## In Docker
 
@@ -125,6 +126,13 @@ docker run --rm -i ghcr.io/feyst/qti3-validator validate --format json - < item.
 ```
 
 The image runs as user 65534, so mounted files must be readable by others.
+Standard input needs `-i`: without it, it is empty, a document with no root
+element. With `--read-only`, give standard input and unpacked packages a
+`/tmp`: `--tmpfs /tmp`.
+
+`validate` runs `MAX_CONCURRENT` validations at once, by default one per CPU,
+without the memory budget of the service. On a small CI runner with large
+packages, lower it: `-e MAX_CONCURRENT=1`.
 
 ## In CI
 

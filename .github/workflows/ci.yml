@@ -246,6 +246,9 @@ jobs:
         if: steps.state.outputs.resume != 'true'
         run: |
           docker run --rm -v "$PWD/examples:/examples:ro" qti3-validator:smoke validate /examples/valid.zip
+          docker run --rm -i qti3-validator:smoke validate --format json - < testdata/valid/assessment-item.xml |
+            jq -e '.summary.outcome == "VALID"'
+          docker run --rm qti3-validator:smoke version --format json | jq -e '.version != ""'
           status=0
           docker run --rm -v "$PWD/examples:/examples:ro" qti3-validator:smoke validate /examples/with-errors.zip > /dev/null || status=$?
           if [ "$status" != 1 ]; then

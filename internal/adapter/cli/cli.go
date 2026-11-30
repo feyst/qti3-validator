@@ -271,7 +271,7 @@ func Run(ctx context.Context, cmd Command, opts Options) int {
 	}
 	wg.Wait()
 	out.finish(results)
-	if ctx.Err() != nil {
+	if ctx.Err() != nil && len(results) < len(inputs) {
 		fmt.Fprintf(opts.Stderr, "qti-validator validate: interrupted; %d of %d inputs not validated\n",
 			len(inputs)-len(results), len(inputs))
 		return ExitIncomplete
@@ -286,7 +286,8 @@ func validate(ctx context.Context, in input, cmd Command, opts Options) result {
 	if err != nil {
 		var le *limitError
 		if errors.As(err, &le) {
-			return result{input: in, code: le.code, message: le.msg}
+			// Only a package is refused before validation.
+			return result{input: in, isPackage: true, code: le.code, message: le.msg}
 		}
 		return result{input: in, code: "unreadable", message: err.Error()}
 	}

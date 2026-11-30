@@ -162,12 +162,14 @@ func validateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) i
 // JSON with --format json.
 func versionCommand(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("version", flag.ContinueOnError)
-	flags.SetOutput(stdout)
+	flags.SetOutput(io.Discard)
 	format := flags.String("format", "text", "text, or json as GET /version answers")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, "Usage: qti-validator version [--format text|json]\n\nPrints the version of the validator and the QTI versions it knows;\nwith --format json, what GET /version answers.\n")
 			return 0
 		}
+		fmt.Fprintf(stderr, "qti-validator version: %v\n", err)
 		return cli.ExitUsage
 	}
 	if flags.NArg() > 0 {

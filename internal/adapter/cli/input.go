@@ -20,6 +20,7 @@ const (
 	kindFile       kind = iota // a file: a package when it is a ZIP, else a document
 	kindFolder                 // a directory with imsmanifest.xml: an unpacked package
 	kindStdin                  // standard input, a document or a package
+	kindStream                 // a FIFO or device named as PATH: read once, as standard input
 	kindUnreadable             // a directory below a PATH that could not be read
 )
 
@@ -51,14 +52,20 @@ func collect(paths []string) ([]input, error) {
 		// package directory for example; links below it are not followed.
 		target, err := filepath.EvalSymlinks(p)
 		if err != nil {
-			return nil, err
+			// /dev/stdin and <(...) are links to a pipe that has no
+			// path; open them as named.
+			target = p
 		}
 		info, err := os.Stat(target)
 		if err != nil {
 			return nil, err
 		}
 		if !info.IsDir() {
-			inputs = append(inputs, input{name: name, path: target, kind: kindFile})
+			k := kindFile
+			if !info.Mode().IsRegular() {
+				k = kindStream
+			}
+			inputs = append(inputs, input{name: name, path: target, kind: k})
 			continue
 		}
 		found, err := walk(name, target)
@@ -166,13 +173,24 @@ func open(ctx context.Context, in input, opts Options) (source, error) {
 	case kindUnreadable:
 		return source{}, in.err
 	case kindStdin:
-		f, err := spoolStdin(ctx, opts)
+		f, err := spool(ctx, opts.Stdin, opts)
+		if err != nil {
+			return source{}, err
+		}
+		return fromFile(f, opts, removeOnClose(f))
+	case kindStream:
+		r, err := os.Open(in.path)
+		if err != nil {
+			return source{}, err
+		}
+		f, err := spool(ctx, r, opts)
+		_ = r.Close()
 		if err != nil {
 			return source{}, err
 		}
 		return fromFile(f, opts, removeOnClose(f))
 	case kindFolder:
-		f, err := zipFolder(in.path, opts)
+		f, err := zipFolder(ctx, in.path, opts)
 		if err != nil {
 			return source{}, err
 		}
@@ -229,17 +247,17 @@ func isZIP(f io.ReaderAt) bool {
 	return false
 }
 
-// spoolStdin copies standard input to a temporary file, up to one byte past
-// MAX_PACKAGE_SIZE, and gives up when ctx is done: a read of a terminal or
-// a pipe does not look at the context itself.
-func spoolStdin(ctx context.Context, opts Options) (*os.File, error) {
+// spool copies r, standard input or a pipe, to a temporary file, up to one
+// byte past MAX_PACKAGE_SIZE, and gives up when ctx is done: a read of a
+// terminal or a pipe does not look at the context itself.
+func spool(ctx context.Context, r io.Reader, opts Options) (*os.File, error) {
 	f, err := os.CreateTemp("", "qti-validator-stdin-*")
 	if err != nil {
 		return nil, err
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := io.Copy(f, io.LimitReader(opts.Stdin, opts.MaxPackageSize+1))
+		_, err := io.Copy(f, io.LimitReader(r, opts.MaxPackageSize+1))
 		done <- err
 	}()
 	select {
@@ -260,7 +278,7 @@ func spoolStdin(ctx context.Context, opts Options) (*os.File, error) {
 // MAX_FILES and their sizes against MAX_FILE_SIZE and
 // MAX_UNCOMPRESSED_SIZE. Hidden files and directories are left out, and
 // symbolic links are not followed.
-func zipFolder(dir string, opts Options) (*os.File, error) {
+func zipFolder(ctx context.Context, dir string, opts Options) (*os.File, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
@@ -274,7 +292,7 @@ func zipFolder(dir string, opts Options) (*os.File, error) {
 		_ = removeOnClose(out)()
 		return nil, err
 	}
-	written := &countingWriter{w: out, limit: opts.MaxPackageSize}
+	written := &countingWriter{ctx: ctx, w: out, limit: opts.MaxPackageSize}
 	zw := zip.NewWriter(written)
 	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -314,14 +332,19 @@ func zipFolder(dir string, opts Options) (*os.File, error) {
 
 var errPackageTooLarge = errors.New("package is larger than MAX_PACKAGE_SIZE")
 
-// countingWriter fails once more than limit bytes are written.
+// countingWriter fails once more than limit bytes are written, or once ctx
+// is done.
 type countingWriter struct {
+	ctx   context.Context //nolint:containedctx // the writer is the zipping's one place to stop
 	w     io.Writer
 	n     int64
 	limit int64
 }
 
 func (c *countingWriter) Write(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
 	c.n += int64(len(p))
 	if c.n > c.limit {
 		return 0, errPackageTooLarge
