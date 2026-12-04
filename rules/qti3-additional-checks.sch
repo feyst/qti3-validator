@@ -158,8 +158,8 @@
   </sch:pattern>
 
   <!--
-    Identifiers must be unique. Variables are UniqueIdentifiers, "unique
-    within the scope of the instance" (7.43). A choice's identifier "must not
+    Identifiers must be unique. "All item variables declared in an item share
+    the same namespace" (4.5.1). A choice's identifier "must not
     be used by any other choice or item variable" (5.67.1); 1EdTech's own
     examples reuse choice identifiers in different interactions of one item,
     so this checks less: within the interaction, where a duplicate makes a
@@ -249,7 +249,7 @@
 
   <!--
     The standard response processing templates need specific variables:
-    "A response variable called RESPONSE must have been declared and have an
+    "A response variable with called RESPONSE must have been declared and have an
     associated correct value. Similarly, the outcome variable SCORE must
     also have been declared." (match_correct); "Both variables must have
     been declared and RESPONSE must have an associated mapping"
@@ -324,12 +324,14 @@
     never award the score. A correct response set by template processing
     counts. A warning: the specification allows the NULL. A qti-correct
     inside qti-is-null asks exactly whether there is one, so it is not
-    reported.
+    reported, nor any qti-correct of a response the item tests that way: it
+    handles the NULL on purpose.
   -->
   <sch:pattern id="correct-response-declared">
     <sch:rule context="qti:qti-assessment-item//qti:qti-correct[not(parent::qti:qti-is-null)]">
       <sch:let name="decl" value="//qti:qti-response-declaration[@identifier = current()/@identifier]"/>
       <sch:assert role="warning" test="not($decl) or $decl/qti:qti-correct-response
+                                       or //qti:qti-is-null/qti:qti-correct[@identifier = current()/@identifier]
                                        or //qti:qti-template-processing//qti:qti-set-correct-response[@identifier = current()/@identifier]">
         qti-correct uses the correct response of '<sch:value-of select="@identifier"/>', which has none, so it is always NULL.
       </sch:assert>
@@ -474,15 +476,17 @@
     response processing template references SCORE. An item without response
     processing, such as one that is scored by hand, is not checked: having
     no scoring is allowed. Not checked either: an outcome with
-    external-scored, which is set outside response processing by definition,
-    and an outcome with a default value: when nothing sets it, it holds a
-    constant for reporting, such as MAXSCORE or PASSED in many items. The
-    processing is that of the item, the only one of the
-    document, written from the root so that the validator looks the
-    identifier up instead of walking the processing for every declaration.
+    external-scored, which is set outside response processing by
+    definition, and an outcome other than SCORE with a default value: when
+    nothing sets it, it holds a constant for reporting, such as MAXSCORE in
+    many items. SCORE is the score; a default does not excuse response
+    processing that never sets it. The processing is that of the item, the
+    only one of the document, written from the root so that the validator
+    looks the identifier up instead of walking the processing for every
+    declaration.
   -->
   <sch:pattern id="variable-used">
-    <sch:rule context="qti:qti-assessment-item[qti:qti-response-processing/@template or qti:qti-response-processing/*]/qti:qti-outcome-declaration[not(@external-scored) and not(qti:qti-default-value)]">
+    <sch:rule context="qti:qti-assessment-item[qti:qti-response-processing/@template or qti:qti-response-processing/*]/qti:qti-outcome-declaration[not(@external-scored) and (not(qti:qti-default-value) or @identifier = 'SCORE')]">
       <sch:assert role="warning" test="//qti:qti-response-processing//qti:*[@identifier = current()/@identifier]
                                        or (@identifier = 'SCORE' and ../qti:qti-response-processing/@template)">
         Outcome variable '<sch:value-of select="@identifier"/>' is declared but not used in response processing.

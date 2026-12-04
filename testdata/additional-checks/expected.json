@@ -38,9 +38,7 @@
  "correct-response-declared.xml": [
   "[warning] qti-correct uses the correct response of 'RESPONSE', which has none, so it is always NULL."
  ],
- "correct-response-is-null.xml": [
-  "[warning] qti-correct uses the correct response of 'RESPONSE', which has none, so it is always NULL."
- ],
+ "correct-response-is-null.xml": [],
  "identifier-unique.xml": [
   "Choice identifier 'A' is used by more than one choice in the same interaction.",
   "Choice identifier 'A' is used by more than one choice in the same interaction.",
@@ -124,6 +122,9 @@
   "[warning] Outcome variable 'UNUSED' is declared but not used in response processing."
  ],
  "variable-used-hand-scored.xml": [],
+ "variable-used-score-default.xml": [
+  "[warning] Outcome variable 'SCORE' is declared but not used in response processing."
+ ],
  "variable-used.xml": [
   "[warning] Outcome variable 'MAXSCORE' is declared but not used in response processing.",
   "[warning] Template variable 'UNUSED_T' is declared but not used in template processing."
