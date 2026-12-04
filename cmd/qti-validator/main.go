@@ -1,11 +1,14 @@
-// Command qti-validator runs the QTI 3 validation service.
+// Command qti-validator runs the QTI 3 validation service, and validates
+// files from the command line.
 package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -13,38 +16,178 @@ import (
 	"os/signal"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"syscall"
 	"time"
 
+	"qti3-validator/internal/adapter/cli"
 	"qti3-validator/internal/adapter/httpapi"
 	"qti3-validator/internal/bootstrap"
 	"qti3-validator/internal/config"
 	"qti3-validator/internal/domain/qti"
 )
 
+// usage is the text of `qti-validator help`, and what the binary writes to
+// stderr when it is run without a command.
+const usage = `Usage: qti-validator COMMAND [ARGS]
+
+Validates QTI 3 items, tests and packages against the 1EdTech schemas and
+rules.
+
+Commands:
+  serve      run the HTTP service (the image runs this by default)
+  validate   validate files, directories or standard input, and exit with
+             0 when everything passed
+  version    print the version of the validator and the QTI versions
+  help       print this text
+
+Run 'qti-validator COMMAND -h' for the flags of a command.
+`
+
 func main() {
-	check := flag.Bool("check", false, "compile the schemas and exit; used in the image build")
-	healthcheck := flag.Bool("healthcheck", false, "exit 0 when the running service answers /health; used by the image's HEALTHCHECK")
-	flag.Parse()
-	if *healthcheck {
-		if err := runHealthcheck(); err != nil {
-			fmt.Fprintln(os.Stderr, "unhealthy:", err)
-			os.Exit(1)
-		}
-		return
+	os.Exit(realMain(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+// realMain runs the command line args and returns the exit status.
+func realMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return cli.ExitUsage
 	}
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	if *check {
+	switch args[0] {
+	case "serve":
+		return serveCommand(args[1:], stdout, stderr)
+	case "validate":
+		return validateCommand(args[1:], stdin, stdout, stderr)
+	case "version":
+		return versionCommand(args[1:], stdout, stderr)
+	case "help", "-h", "-help", "--help":
+		fmt.Fprint(stdout, usage)
+		return 0
+	// The image's build and HEALTHCHECK use these two flags; they stay as
+	// they were.
+	case "-check", "--check":
+		log := slog.New(slog.NewJSONHandler(stdout, nil))
 		if err := runCheck(log); err != nil {
 			log.Error("schema check failed", "error", err)
-			os.Exit(1)
+			return 1
 		}
-		return
+		return 0
+	case "-healthcheck", "--healthcheck":
+		if err := runHealthcheck(); err != nil {
+			fmt.Fprintln(stderr, "unhealthy:", err)
+			return 1
+		}
+		return 0
 	}
+	fmt.Fprintf(stderr, "qti-validator: unknown command %q\n\n%s", args[0], usage)
+	return cli.ExitUsage
+}
+
+// serveCommand runs the HTTP service until a signal stops it.
+func serveCommand(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "-h", "-help", "--help":
+			fmt.Fprint(stdout, "Usage: qti-validator serve\n\nRuns the HTTP service. Its settings are environment variables, ADDR\nfor the address and port among them; see the README.\n")
+			return 0
+		}
+		fmt.Fprintf(stderr, "qti-validator serve: unexpected argument %q; the service is configured by environment variables\n", args[0])
+		return cli.ExitUsage
+	}
+	log := slog.New(slog.NewJSONHandler(stdout, nil))
 	if err := run(log); err != nil {
 		log.Error("fatal", "error", err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
+}
+
+// validateCommand validates the inputs on the command line; see the
+// package cli.
+func validateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	cmd, err := cli.Parse(args, stdout, stderr)
+	if errors.Is(err, cli.ErrHelp) {
+		return 0
+	}
+	if err != nil {
+		return cli.ExitUsage
+	}
+	cfg, err := config.FromEnv()
+	if err != nil {
+		fmt.Fprintf(stderr, "qti-validator validate: %v\n", err)
+		return cli.ExitUsage
+	}
+	if cmd.ValidatorsDir != "" {
+		cfg.ValidatorsDir, cfg.ValidatorsDirSet = cmd.ValidatorsDir, true
+	}
+	// Only what goes wrong: the output is the findings. A file in the
+	// validators directory that is skipped is one of those things here.
+	log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	opts := validatorOptions(log, cfg)
+	opts.OnValidatorIgnored = func(file, reason string) {
+		log.Warn("ignored validators directory entry", "dir", cfg.ValidatorsDir, "file", file, "reason", reason)
+	}
+	v, err := bootstrap.NewValidator(opts)
+	if err != nil {
+		fmt.Fprintf(stderr, "qti-validator validate: %v\n", err)
+		return cli.ExitUsage
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	// The first signal stops the validation; a second one, the default
+	// handling again, ends the process at once.
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
+	return cli.Run(ctx, cmd, cli.Options{
+		Validator:       v,
+		MaxDocumentSize: cfg.MaxRequestSize,
+		MaxPackageSize:  cfg.MaxPackageSize,
+		PackageLimits: qti.PackageLimits{
+			MaxFiles:            cfg.MaxFiles,
+			MaxFileSize:         cfg.MaxFileSize,
+			MaxUncompressedSize: cfg.MaxUncompressedSize,
+		},
+		Concurrency: cfg.MaxConcurrent,
+		Generator:   httpapi.Name + " " + httpapi.Version,
+		Stdin:       stdin,
+		Stdout:      stdout,
+		Stderr:      stderr,
+	})
+}
+
+// versionCommand prints what GET /version answers: as text, or as the same
+// JSON with --format json.
+func versionCommand(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("version", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	format := flags.String("format", "text", "text, or json as GET /version answers")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, "Usage: qti-validator version [--format text|json]\n\nPrints the version of the validator and the QTI versions it knows;\nwith --format json, what GET /version answers.\n")
+			return 0
+		}
+		fmt.Fprintf(stderr, "qti-validator version: %v\n", err)
+		return cli.ExitUsage
+	}
+	if flags.NArg() > 0 {
+		fmt.Fprintf(stderr, "qti-validator version: unexpected argument %q\n", flags.Arg(0))
+		return cli.ExitUsage
+	}
+	info := httpapi.VersionInfo()
+	switch *format {
+	case "json":
+		_ = json.NewEncoder(stdout).Encode(info)
+	case "text":
+		fmt.Fprintf(stdout, "%s %s\nQTI versions: %s (default %s)\n%s\n", info.Name, info.Version,
+			strings.Join(info.QTIVersions, ", "), info.DefaultQTIVersion, info.GoVersion)
+	default:
+		fmt.Fprintf(stderr, "qti-validator version: --format must be text or json, not %q\n", *format)
+		return cli.ExitUsage
+	}
+	return 0
 }
 
 // runCheck compiles the schemas, rules and validators directory and exits.

@@ -94,8 +94,8 @@ jobs:
   # ghcr.io/feyst/qti3-validator, and as feyst/qti3-validator on Docker Hub
   # when the secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are set. Tags:
   #   main           latest, main, sha-<commit>
-  #   release        1.2.3, 1.2 as well
-  #   tag v1.2.3     1.2.3, 1.2, sha-<commit>
+  #   release        1.2.3, 1.2 and 1 as well
+  #   tag v1.2.3     1.2.3, 1.2, 1, sha-<commit>
   #   pull request   pr-<number>, sha-<commit> (ghcr.io only)
   # A pull request from a fork or from Dependabot is only built: the first
   # gets no token to push with, the second needs no image. The nightly run
@@ -191,6 +191,7 @@ jobs:
               v=${RELEASE#v}
               echo "type=raw,value=$v,priority=1000"
               echo "type=raw,value=${v%.*},priority=999"
+              echo "type=raw,value=${v%%.*},priority=998"
             fi
             echo EOF
           } >> "$GITHUB_OUTPUT"
@@ -206,6 +207,7 @@ jobs:
             type=ref,event=pr
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
             type=sha
             ${{ steps.names.outputs.release }}
 
@@ -225,6 +227,48 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # The image as users run it, before anything is pushed: the amd64
+      # image, built with the same arguments into the local Docker. The
+      # service starts by default, and `validate` gives the exit statuses its
+      # docs promise. The multi-platform build below reuses its layers.
+      - name: Build the image to test
+        if: steps.state.outputs.resume != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: qti3-validator:smoke
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+      - name: Smoke test of the image
+        if: steps.state.outputs.resume != 'true'
+        run: |
+          docker run --rm -v "$PWD/examples:/examples:ro" qti3-validator:smoke validate /examples/valid.zip
+          docker run --rm -i qti3-validator:smoke validate --format json - < testdata/valid/assessment-item.xml |
+            jq -e '.summary.outcome == "VALID"'
+          docker run --rm qti3-validator:smoke version --format json | jq -e '.version != ""'
+          status=0
+          docker run --rm -v "$PWD/examples:/examples:ro" qti3-validator:smoke validate /examples/with-errors.zip > /dev/null || status=$?
+          if [ "$status" != 1 ]; then
+            echo "::error::validate of with-errors.zip exited with $status, not 1"
+            exit 1
+          fi
+          docker run -d --name smoke -p 18080:8080 qti3-validator:smoke
+          trap 'docker rm -f smoke > /dev/null' EXIT
+          ready=false
+          for _ in $(seq 50); do
+            if curl -sf localhost:18080/health > /dev/null; then ready=true; break; fi
+            sleep 0.2
+          done
+          if [ "$ready" != true ]; then
+            docker logs smoke
+            echo "::error::the service did not answer /health within 10 s"
+            exit 1
+          fi
+          curl -sf -H 'Content-Type: application/zip' --data-binary @examples/valid.zip localhost:18080/api/validate |
+            jq -e '.summary.outcome == "VALID"'
 
       # The Dockerfile cross-compiles, so arm64 needs no emulation.
       - id: build
@@ -300,7 +344,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repository: feyst/qti3-validator
-          short-description: HTTP service that validates QTI 3 items, tests and packages against the 1EdTech schemas
+          short-description: HTTP service and CLI that validate QTI 3 items, tests and packages against the 1EdTech schemas
           readme-filepath: README.md
           enable-url-completion: true
 

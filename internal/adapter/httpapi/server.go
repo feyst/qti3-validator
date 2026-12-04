@@ -138,14 +138,29 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
+// VersionBody is the body of GET /version, which `qti-validator version
+// --format json` prints too.
+type VersionBody struct {
+	Name              string   `json:"name"`
+	Version           string   `json:"version"`
+	GoVersion         string   `json:"go_version"`
+	QTIVersions       []string `json:"qti_versions"`
+	DefaultQTIVersion string   `json:"default_qti_version"`
+}
+
+// VersionInfo is what GET /version answers.
+func VersionInfo() VersionBody {
+	return VersionBody{
+		Name:              Name,
+		Version:           Version,
+		GoVersion:         goVersion(),
+		QTIVersions:       qti.SupportedVersions(),
+		DefaultQTIVersion: qti.LatestVersion().Name,
+	}
+}
+
 func (s *Server) version(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
-		"name":                Name,
-		"version":             Version,
-		"go_version":          goVersion(),
-		"qti_versions":        qti.SupportedVersions(),
-		"default_qti_version": qti.LatestVersion().Name,
-	})
+	writeJSON(w, http.StatusOK, VersionInfo())
 }
 
 // smallRequestSize is the size of a request body below which a body is

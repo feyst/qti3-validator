@@ -64,4 +64,7 @@ EXPOSE 8080
 # ADDR like the service, so a changed port is followed.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD ["/qti-validator", "-healthcheck"]
+# The binary has commands; the image serves by default. Run another with
+# `docker run IMAGE validate PATH...`, which replaces this CMD.
 ENTRYPOINT ["/qti-validator"]
+CMD ["serve"]

@@ -55,7 +55,7 @@ build: $(SCHEMAS) ## Build the service binary
 	CGO_ENABLED=0 go build -trimpath -o bin/qti-validator ./cmd/qti-validator
 
 run: $(SCHEMAS) ## Run the service on :8080, or on ADDR
-	go run ./cmd/qti-validator
+	go run ./cmd/qti-validator serve
 
 test: $(SCHEMAS) ## Run the tests
 	go test ./...

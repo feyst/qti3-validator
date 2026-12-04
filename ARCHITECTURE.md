@@ -14,6 +14,7 @@ end of this document says where they are deliberately not.
 ```
                  ┌──────────────────────────── adapters ────────────────────────────┐
   HTTP request → │ httpapi ─┐                                                       │
+  command line → │ cli ─────┤                                                       │
                  │          ▼                                                       │
                  │   ┌─────────────── app ────────────────┐                         │
                  │   │ ValidateDocument  ValidatePackage   │  ports:                │
@@ -84,7 +85,9 @@ read, the public 1EdTech report model.
 
 - **Inbound:** `httpapi` turns HTTP requests into use-case queries and results
   into reports. It depends on a small `Validator` interface, not on the
-  concrete application.
+  concrete application. `cli` does the same for `qti-validator validate`:
+  files, directories and standard input in, the same reports out, as text,
+  JSON Lines or GitHub annotations, with an exit status.
 - **Outbound:** `xsdschema`, `rules` and `ziparchive` implement the ports.
   `schemastore` serves the embedded schemas, compiled rules and element names;
   `validatorsdir` turns a mounted directory into extra profiles and rules.
@@ -119,4 +122,5 @@ the same function, so they run the code that runs in production.
 | A new check that needs code, such as one across files of a package | A new port in `internal/app` and an adapter, or the package use case if it is pure logic |
 | A new QTI version | `internal/domain/qti/version.go` and `schemas.lock`, see [CONTRIBUTING.md](CONTRIBUTING.md#qti-versions) |
 | A new endpoint or request shape | `internal/adapter/httpapi` |
+| A new command or flag | `cmd/qti-validator` for the command, `internal/adapter/cli` for `validate` |
 | Another XML Schema library | A new `SchemaChecker` adapter; nothing else changes |

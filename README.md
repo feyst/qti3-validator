@@ -5,9 +5,10 @@
 [![Docker pulls](https://img.shields.io/docker/pulls/feyst/qti3-validator)](https://hub.docker.com/r/feyst/qti3-validator)
 [![License: MIT](https://img.shields.io/github/license/feyst/qti3-validator)](LICENSE)
 
-An HTTP service that checks QTI 3.0 and 3.0.1 items, tests and complete content
-packages against the official 1EdTech schemas and rules. Send it a document or a
-ZIP package; it tells you whether it is valid and, if not, exactly what is
+An HTTP service and a command-line tool that check QTI 3.0 and 3.0.1 items,
+tests and complete content packages against the official 1EdTech schemas and
+rules. Send it a document or a ZIP package, or point it at files and
+directories; it tells you whether they are valid and, if not, exactly what is
 wrong and where.
 
 - **Complete checks:** well-formed XML, the QTI 3 XML Schemas (XSD), the 7,400+
@@ -67,6 +68,28 @@ verdict; see [Outcomes](#outcomes):
 
 To see what findings look like, validate the example package with a problem
 of each kind, [`examples/with-errors.zip`](examples/README.md).
+
+## Command line
+
+The same validator checks files, directories and standard input, and exits
+with 0 when everything passed, 1 when something is invalid:
+
+```sh
+docker run --rm -v "$PWD:/data:ro" -w /data ghcr.io/feyst/qti3-validator validate content/ toets.zip
+```
+
+```text
+content/keuze.xml  VALID  QTI 3.0.1
+toets.zip          ERROR  2 errors
+  /items/vraag1.xml:14:7  ERROR  validation  /qti-assessment-item/qti-item-body/foo
+    ...
+2 inputs: 1 valid, 1 invalid
+```
+
+`--format json` writes the same reports as the API, one per line, and
+`--format github` annotations for GitHub Actions. [The command line](docs/cli.md)
+describes every flag, the exit statuses and its use in CI. Without a command
+the image runs the service (`serve`).
 
 ## What is checked
 
@@ -240,6 +263,8 @@ deployments, a read-only container, Docker Compose, Kubernetes and logging.
 ## Documentation
 
 - [The validation report](docs/report.md): fields, outcomes and codes
+- [The command line](docs/cli.md): `serve`, `validate` and `version`, in Docker and in CI
+- [Compatibility](docs/compatibility.md): what stays the same within a major version
 - [Additional checks](docs/additional-checks.md): the checks beyond the 1EdTech rules
 - [Custom validators](docs/custom-validators.md): your own rules and document types
 - [Running in production](docs/deployment.md)
