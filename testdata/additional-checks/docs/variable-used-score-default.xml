@@ -9,7 +9,7 @@
       <qti-simple-choice identifier="A">A</qti-simple-choice>
       <qti-simple-choice identifier="B">B</qti-simple-choice>
     </qti-choice-interaction>
-    <qti-feedback-block outcome-identifier="FEEDBACK" identifier="RIGHT" show-hide="show"><p>Right.</p></qti-feedback-block>
+    <qti-feedback-block outcome-identifier="FEEDBACK" identifier="RIGHT" show-hide="show"><qti-content-body><p>Right.</p></qti-content-body></qti-feedback-block>
   </qti-item-body>
   <qti-response-processing>
     <qti-response-condition>

@@ -38,7 +38,9 @@
  "correct-response-declared.xml": [
   "[warning] qti-correct uses the correct response of 'RESPONSE', which has none, so it is always NULL."
  ],
- "correct-response-is-null.xml": [],
+ "correct-response-is-null.xml": [
+  "[warning] qti-correct uses the correct response of 'RESPONSE2', which has none, so it is always NULL."
+ ],
  "identifier-unique.xml": [
   "Choice identifier 'A' is used by more than one choice in the same interaction.",
   "Choice identifier 'A' is used by more than one choice in the same interaction.",

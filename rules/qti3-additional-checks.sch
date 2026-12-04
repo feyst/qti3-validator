@@ -159,8 +159,8 @@
 
   <!--
     Identifiers must be unique. "All item variables declared in an item share
-    the same namespace" (4.5.1). A choice's identifier "must not
-    be used by any other choice or item variable" (5.67.1); 1EdTech's own
+    the same namespace" (4.5.1). A choice's identifier "must not be used by
+    any other choice or item variable" (5.67.1); 1EdTech's own
     examples reuse choice identifiers in different interactions of one item,
     so this checks less: within the interaction, where a duplicate makes a
     response ambiguous.
@@ -249,7 +249,7 @@
 
   <!--
     The standard response processing templates need specific variables:
-    "A response variable with called RESPONSE must have been declared and have an
+    "A response variable with [sic] called RESPONSE must have been declared and have an
     associated correct value. Similarly, the outcome variable SCORE must
     also have been declared." (match_correct); "Both variables must have
     been declared and RESPONSE must have an associated mapping"
