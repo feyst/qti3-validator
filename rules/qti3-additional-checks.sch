@@ -4,10 +4,10 @@
 
   These rules run on every QTI 3.0.0 and 3.0.1 document, after the XSD and
   the Schematron rules 1EdTech embeds in the XSDs. Each rule checks either a
-  requirement the QTI 3 specification states in so many words, or something
-  that makes an item impossible to run as written. Style and quality are out
-  of scope. docs/additional-checks.md describes every check and quotes its
-  basis in the specification:
+  requirement of the QTI 3 specification, in its normative sections or in
+  the informative ones, or something that makes an item impossible to run as
+  written. Style and quality are out of scope. docs/additional-checks.md
+  describes every check, quotes its basis and says which of these it is:
   https://www.imsglobal.org/spec/qti/v3p0/info
 
   The pattern id is what a report shows as the generator of a finding
@@ -82,9 +82,9 @@
   </sch:pattern>
 
   <!--
-    Rules that set a variable must name one of the right kind. "A references
-    must match the identifier in a corresponding 'template declaration'";
-    "All variables must be declared". Only in items and tests: a standalone
+    Rules that set a variable must name one of the right kind: "All variables
+    must be declared except for the built-in session variables" (2.2.2). In a
+    test only the outcome rules occur. Only in items and tests: a standalone
     response processing template has no declarations of its own.
   -->
   <sch:pattern id="set-target-declared">
@@ -158,11 +158,12 @@
   </sch:pattern>
 
   <!--
-    Identifiers must be unique. Variables are UniqueIdentifiers, "unique
-    within the scope of the instance". A choice's identifier "must not be
-    used by any other choice"; 1EdTech's own examples reuse choice
-    identifiers in different interactions of one item, so this is checked
-    within the interaction, where a duplicate makes a response ambiguous.
+    Identifiers must be unique. "All item variables declared in an item share
+    the same namespace" (4.5.1). A choice's identifier "must not be used by
+    any other choice or item variable" (5.67.1); 1EdTech's own
+    examples reuse choice identifiers in different interactions of one item,
+    so this checks less: within the interaction, where a duplicate makes a
+    response ambiguous.
   -->
   <sch:pattern id="identifier-unique">
     <sch:rule context="qti:qti-assessment-item/qti:qti-response-declaration | qti:qti-assessment-item/qti:qti-outcome-declaration
@@ -248,7 +249,7 @@
 
   <!--
     The standard response processing templates need specific variables:
-    "A response variable called RESPONSE must have been declared and have an
+    "A response variable with [sic] called RESPONSE must have been declared and have an
     associated correct value. Similarly, the outcome variable SCORE must
     also have been declared." (match_correct); "Both variables must have
     been declared and RESPONSE must have an associated mapping"
@@ -321,12 +322,16 @@
     declared". A comparison with NULL is never true, so response processing
     that compares with a correct response the variable does not have can
     never award the score. A correct response set by template processing
-    counts. A warning: the specification allows the NULL.
+    counts. A warning: the specification allows the NULL. A qti-correct
+    inside qti-is-null asks exactly whether there is one, so it is not
+    reported, nor any qti-correct of a response the item tests that way: it
+    handles the NULL on purpose.
   -->
   <sch:pattern id="correct-response-declared">
-    <sch:rule context="qti:qti-assessment-item//qti:qti-correct">
+    <sch:rule context="qti:qti-assessment-item//qti:qti-correct[not(parent::qti:qti-is-null)]">
       <sch:let name="decl" value="//qti:qti-response-declaration[@identifier = current()/@identifier]"/>
       <sch:assert role="warning" test="not($decl) or $decl/qti:qti-correct-response
+                                       or //qti:qti-is-null/qti:qti-correct[@identifier = current()/@identifier]
                                        or //qti:qti-template-processing//qti:qti-set-correct-response[@identifier = current()/@identifier]">
         qti-correct uses the correct response of '<sch:value-of select="@identifier"/>', which has none, so it is always NULL.
       </sch:assert>
@@ -433,8 +438,8 @@
   <!--
     A correct response or map key that names no choice of the interaction
     can never be given by the candidate. Checked only for responses whose
-    interactions all offer fixed choices. A warning: the specification does
-    not forbid it in so many words.
+    interactions all offer fixed choices. A warning, and a heuristic: the
+    specification does not forbid it.
   -->
   <sch:pattern id="choice-value-exists">
     <sch:rule context="qti:qti-assessment-item/qti:qti-response-declaration[@base-type = 'identifier' or @base-type = 'pair' or @base-type = 'directedPair']">
@@ -470,12 +475,18 @@
     processing. The item works without, so this is a warning. A standard
     response processing template references SCORE. An item without response
     processing, such as one that is scored by hand, is not checked: having
-    no scoring is allowed. The processing is that of the item, the only one
-    of the document, written from the root so that the validator looks the
-    identifier up instead of walking the processing for every declaration.
+    no scoring is allowed. Not checked either: an outcome with
+    external-scored, which is set outside response processing by
+    definition, and an outcome other than SCORE with a default value: when
+    nothing sets it, it holds a constant for reporting, such as MAXSCORE in
+    many items. SCORE is the score; a default does not excuse response
+    processing that never sets it. The processing is that of the item, the
+    only one of the document, written from the root so that the validator
+    looks the identifier up instead of walking the processing for every
+    declaration.
   -->
   <sch:pattern id="variable-used">
-    <sch:rule context="qti:qti-assessment-item[qti:qti-response-processing/@template or qti:qti-response-processing/*]/qti:qti-outcome-declaration">
+    <sch:rule context="qti:qti-assessment-item[qti:qti-response-processing/@template or qti:qti-response-processing/*]/qti:qti-outcome-declaration[not(@external-scored) and (not(qti:qti-default-value) or @identifier = 'SCORE')]">
       <sch:assert role="warning" test="//qti:qti-response-processing//qti:*[@identifier = current()/@identifier]
                                        or (@identifier = 'SCORE' and ../qti:qti-response-processing/@template)">
         Outcome variable '<sch:value-of select="@identifier"/>' is declared but not used in response processing.

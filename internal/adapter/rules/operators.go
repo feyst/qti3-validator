@@ -63,9 +63,9 @@ func (c operandCard) accepts(t qti.Cardinality) bool {
 
 // operator is how an expression element is typed. The rules come from the
 // description of each expression in the QTI 3 information model, section
-// 2.11, for example "The qti-sum operator takes 1 or more sub-expressions
-// which all have numerical base-types and may have single, multiple or
-// ordered cardinality."
+// 6.9 (normative) and again 2.11, for example "The sum operator takes 1 or
+// more sub-expressions which all have numerical base-types and may have
+// single, multiple or ordered cardinality" (6.9.8).
 type operator struct {
 	base     operandBase
 	card     operandCard

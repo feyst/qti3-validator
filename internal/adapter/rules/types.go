@@ -198,9 +198,11 @@ func (c *typeChecker) checkMapKeys(mapping *xpath.Node, base qti.BaseType, id st
 }
 
 // checkAssignment checks that the expression a rule assigns to a variable
-// has the variable's type: "must result in a value with base-type and
-// cardinality matching the declaration". An integer may be assigned to a
-// float.
+// has the variable's type: "The expression which must have an effective
+// base-type and cardinality that matches the base-type and cardinality of
+// the outcome variable being set" (information model 5.130.2). An integer
+// may be assigned to a float, although 5.130 asks for qti-integer-to-float:
+// the value does not change; docs/additional-checks.md says so.
 func (c *typeChecker) checkAssignment(rule *xpath.Node) {
 	expr := firstElement(rule)
 	if expr == nil {

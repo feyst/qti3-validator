@@ -193,7 +193,7 @@
       "outcome": "ERROR",
       "totalRun": 70,
       "valid": 10,
-      "warnings": 40
+      "warnings": 20
     },
     "valids": [
       {
@@ -314,19 +314,6 @@
       {
         "code": "schematron",
         "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 16,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[4]",
-          "resource": "/QUE_1_1.xml"
-        },
-        "message": "Outcome variable 'MODEL_ANSWER' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
         "generator": "schematron|qti3-additional-checks.sch#correct-response-declared",
         "location": {
           "column": 1,
@@ -335,19 +322,6 @@
           "resource": "/QUE_1_2.xml"
         },
         "message": "qti-correct uses the correct response of 'RESPONSE', which has none, so it is always NULL.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 16,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[4]",
-          "resource": "/QUE_1_2.xml"
-        },
-        "message": "Outcome variable 'MODEL_ANSWER' is declared but not used in response processing.",
         "title": "Schematron validation"
       },
       {
@@ -366,19 +340,6 @@
       {
         "code": "schematron",
         "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 16,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[4]",
-          "resource": "/QUE_3_1.xml"
-        },
-        "message": "Outcome variable 'MODEL_ANSWER' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
         "generator": "schematron|qti3-additional-checks.sch#correct-response-declared",
         "location": {
           "column": 1,
@@ -387,19 +348,6 @@
           "resource": "/QUE_3_2.xml"
         },
         "message": "qti-correct uses the correct response of 'RESPONSE', which has none, so it is always NULL.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 16,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[4]",
-          "resource": "/QUE_3_2.xml"
-        },
-        "message": "Outcome variable 'MODEL_ANSWER' is declared but not used in response processing.",
         "title": "Schematron validation"
       },
       {
@@ -418,19 +366,6 @@
       {
         "code": "schematron",
         "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 16,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[4]",
-          "resource": "/QUE_3_3.xml"
-        },
-        "message": "Outcome variable 'MODEL_ANSWER' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
         "generator": "schematron|qti3-additional-checks.sch#correct-response-declared",
         "location": {
           "column": 1,
@@ -439,32 +374,6 @@
           "resource": "/QUE_3_4.xml"
         },
         "message": "qti-correct uses the correct response of 'RESPONSE', which has none, so it is always NULL.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 16,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[4]",
-          "resource": "/QUE_3_4.xml"
-        },
-        "message": "Outcome variable 'MODEL_ANSWER' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 19,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[2]",
-          "resource": "/QUE_3_5.xml"
-        },
-        "message": "Outcome variable 'MAXSCORE' is declared but not used in response processing.",
         "title": "Schematron validation"
       },
       {
@@ -486,19 +395,6 @@
         "generator": "schematron|qti3-additional-checks.sch#variable-used",
         "location": {
           "column": 1,
-          "line": 18,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[2]",
-          "resource": "/QUE_8_1.xml"
-        },
-        "message": "Outcome variable 'MAXSCORE' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
           "line": 23,
           "path": "/qti-assessment-item[1]/qti-outcome-declaration[3]",
           "resource": "/QUE_8_1.xml"
@@ -512,37 +408,11 @@
         "generator": "schematron|qti3-additional-checks.sch#variable-used",
         "location": {
           "column": 1,
-          "line": 18,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[2]",
-          "resource": "/QUE_8_2.xml"
-        },
-        "message": "Outcome variable 'MAXSCORE' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
           "line": 23,
           "path": "/qti-assessment-item[1]/qti-outcome-declaration[3]",
           "resource": "/QUE_8_2.xml"
         },
         "message": "Outcome variable 'FEEDBACK' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 20,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[2]",
-          "resource": "/QUE_8_3.xml"
-        },
-        "message": "Outcome variable 'MAXSCORE' is declared but not used in response processing.",
         "title": "Schematron validation"
       },
       {
@@ -577,50 +447,11 @@
         "generator": "schematron|qti3-additional-checks.sch#variable-used",
         "location": {
           "column": 1,
-          "line": 16,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[4]",
-          "resource": "/QUE_8_4.xml"
-        },
-        "message": "Outcome variable 'MODEL_ANSWER' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 19,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[2]",
-          "resource": "/QUE_12_1.xml"
-        },
-        "message": "Outcome variable 'MAXSCORE' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
           "line": 24,
           "path": "/qti-assessment-item[1]/qti-outcome-declaration[3]",
           "resource": "/QUE_12_1.xml"
         },
         "message": "Outcome variable 'FEEDBACK' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 18,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[2]",
-          "resource": "/QUE_12_2.xml"
-        },
-        "message": "Outcome variable 'MAXSCORE' is declared but not used in response processing.",
         "title": "Schematron validation"
       },
       {
@@ -652,19 +483,6 @@
       {
         "code": "schematron",
         "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 16,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[4]",
-          "resource": "/QUE_14_1.xml"
-        },
-        "message": "Outcome variable 'MODEL_ANSWER' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
         "generator": "schematron|qti3-additional-checks.sch#correct-response-declared",
         "location": {
           "column": 1,
@@ -673,19 +491,6 @@
           "resource": "/QUE_14_2.xml"
         },
         "message": "qti-correct uses the correct response of 'RESPONSE', which has none, so it is always NULL.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 16,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[4]",
-          "resource": "/QUE_14_2.xml"
-        },
-        "message": "Outcome variable 'MODEL_ANSWER' is declared but not used in response processing.",
         "title": "Schematron validation"
       },
       {
@@ -704,19 +509,6 @@
       {
         "code": "schematron",
         "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 16,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[4]",
-          "resource": "/QUE_16_1.xml"
-        },
-        "message": "Outcome variable 'MODEL_ANSWER' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
         "generator": "schematron|qti3-additional-checks.sch#correct-response-declared",
         "location": {
           "column": 1,
@@ -725,19 +517,6 @@
           "resource": "/QUE_16_2.xml"
         },
         "message": "qti-correct uses the correct response of 'RESPONSE', which has none, so it is always NULL.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 16,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[4]",
-          "resource": "/QUE_16_2.xml"
-        },
-        "message": "Outcome variable 'MODEL_ANSWER' is declared but not used in response processing.",
         "title": "Schematron validation"
       },
       {
@@ -756,19 +535,6 @@
       {
         "code": "schematron",
         "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 16,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[4]",
-          "resource": "/QUE_16_3.xml"
-        },
-        "message": "Outcome variable 'MODEL_ANSWER' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
         "generator": "schematron|qti3-additional-checks.sch#correct-response-declared",
         "location": {
           "column": 1,
@@ -777,32 +543,6 @@
           "resource": "/QUE_16_4.xml"
         },
         "message": "qti-correct uses the correct response of 'RESPONSE', which has none, so it is always NULL.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 16,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[4]",
-          "resource": "/QUE_16_4.xml"
-        },
-        "message": "Outcome variable 'MODEL_ANSWER' is declared but not used in response processing.",
-        "title": "Schematron validation"
-      },
-      {
-        "code": "schematron",
-        "detailsMessage": null,
-        "generator": "schematron|qti3-additional-checks.sch#variable-used",
-        "location": {
-          "column": 1,
-          "line": 18,
-          "path": "/qti-assessment-item[1]/qti-outcome-declaration[2]",
-          "resource": "/QUE_16_5.xml"
-        },
-        "message": "Outcome variable 'MAXSCORE' is declared but not used in response processing.",
         "title": "Schematron validation"
       },
       {
