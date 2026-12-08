@@ -3,6 +3,7 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -55,7 +56,7 @@ func TestFragmentRoot(t *testing.T) {
 			"interaction", `<qti-choice-interaction` + asi + ` response-identifier="RESPONSE" max-choices="1">` +
 				`<qti-simple-choice identifier="A">A</qti-simple-choice></qti-choice-interaction>`, true, "",
 		},
-		{"interaction without choices", `<qti-choice-interaction` + asi + ` response-identifier="RESPONSE"/>`, false, "missing required child"},
+		{"interaction without choices", `<qti-choice-interaction` + asi + ` response-identifier="RESPONSE"/>`, false, "content is incomplete"},
 		// Its response declaration is in the item that includes it.
 		{"inline interaction", `<qti-text-entry-interaction` + asi + ` response-identifier="OTHER"/>`, true, ""},
 		{"global root with an interaction", `<p` + asi + `>x <qti-text-entry-interaction response-identifier="OTHER"/></p>`, true, ""},
@@ -66,7 +67,7 @@ func TestFragmentRoot(t *testing.T) {
 		{"else branch", `<qti-response-else` + asi + `><qti-exit-response/></qti-response-else>`, true, ""},
 		{"else branch with invalid content", `<qti-response-else` + asi + `><qti-exit-test/></qti-response-else>`, false, "qti-exit-test"},
 		{"item reference", `<qti-assessment-item-ref` + asi + ` identifier="i" href="item-1.xml"/>`, true, ""},
-		{"test part", `<qti-test-part` + asi + ` identifier="p" navigation-mode="linear" submission-mode="individual"/>`, false, "missing required child"},
+		{"test part", `<qti-test-part` + asi + ` identifier="p" navigation-mode="linear" submission-mode="individual"/>`, false, "content is incomplete"},
 		// The parts of the other interactions, of declarations and of an
 		// item reference.
 		{"associable choice", `<qti-simple-associable-choice` + asi + ` identifier="A" match-max="1">A</qti-simple-associable-choice>`, true, ""},
@@ -106,7 +107,7 @@ func TestFragmentRoot(t *testing.T) {
 		// include a qti-content-body there, so that one is valid when it is
 		// the content of any element that has one (TestFragmentWhereIncluded).
 		{"rubric block of an item", `<qti-rubric-block` + asi + ` view="candidate" use="instructions"><qti-content-body><p>Read</p></qti-content-body></qti-rubric-block>`, true, ""},
-		{"rubric block of a section, in an item", `<qti-rubric-block` + asi + ` view="candidate"><qti-content-body><p>Read</p></qti-content-body></qti-rubric-block>`, false, "missing required attribute use"},
+		{"rubric block of a section, in an item", `<qti-rubric-block` + asi + ` view="candidate"><qti-content-body><p>Read</p></qti-content-body></qti-rubric-block>`, false, "missing required attribute \"use\""},
 		{
 			"content body with a feedback block", `<qti-content-body` + asi + `><p>Well done</p><qti-feedback-block outcome-identifier="FB" identifier="more">` +
 				`<qti-content-body><p>More</p></qti-content-body></qti-feedback-block></qti-content-body>`, true, "",
@@ -605,20 +606,20 @@ func TestFragmentWhereIncluded(t *testing.T) {
 		{"section rubric, in a section", sectionRubric, []string{"section"}, nil},
 		{"section rubric, in a section by another path", sectionRubric, []string{"section, by a path"}, nil},
 		{"section rubric, in a test part", sectionRubric, []string{"test part"}, nil},
-		{"section rubric, in an item body", sectionRubric, []string{"item body"}, []string{"/qti-rubric-block missing required attribute use" + inItem}},
+		{"section rubric, in an item body", sectionRubric, []string{"item body"}, []string{"/qti-rubric-block missing required attribute \"use\"" + inItem}},
 		// Valid in the section, not in the item: it must be valid in both.
-		{"section rubric, in an item body and a section", sectionRubric, []string{"section", "item body"}, []string{"/qti-rubric-block missing required attribute use" + inItem}},
+		{"section rubric, in an item body and a section", sectionRubric, []string{"section", "item body"}, []string{"/qti-rubric-block missing required attribute \"use\"" + inItem}},
 		{"item rubric, not included", itemRubric, nil, nil},
 		{"item rubric, in an item body", itemRubric, []string{"item body"}, nil},
-		{"item rubric, in a section", itemRubric, []string{"section"}, []string{"/qti-rubric-block/qti-content-body unexpected child element qti-printed-variable" + inSection}},
+		{"item rubric, in a section", itemRubric, []string{"section"}, []string{"/qti-rubric-block/qti-content-body " + unexpected("qti-printed-variable") + inSection}},
 		// Valid nowhere: the errors of each place, in the order of the
 		// documents that include it.
 		{"invalid rubric, in an item body and a section", noRubric, []string{"section", "item body"}, []string{
-			"/qti-rubric-block/qti-content-body unexpected child element qti-value" + inItem,
-			"/qti-rubric-block/qti-content-body unexpected child element qti-value" + inSection,
+			"/qti-rubric-block/qti-content-body " + unexpected("qti-value") + inItem,
+			"/qti-rubric-block/qti-content-body " + unexpected("qti-value") + inSection,
 		}},
 		{"invalid rubric, not included", noRubric, nil, []string{
-			"/qti-rubric-block/qti-content-body unexpected child element qti-value (checked as a child of qti-item-body: the fragment " +
+			"/qti-rubric-block/qti-content-body " + unexpected("qti-value") + " (checked as a child of qti-item-body: the fragment " +
 				"is valid in none of the 4 places the validator knows for a qti-rubric-block, and has the fewest errors in this one)",
 		}},
 		// Places the validator has no element for: valid when it is valid
@@ -631,16 +632,16 @@ func TestFragmentWhereIncluded(t *testing.T) {
 		{"content body, not included", contentBody, nil, nil},
 		{"content body, in a feedback block", contentBody, []string{"feedback block"}, nil},
 		{"content body, in modal feedback", contentBody, []string{"modal feedback"}, []string{
-			"/qti-content-body unexpected child element qti-feedback-block (checked as a child of qti-modal-feedback, where items/item-1.xml includes the fragment)",
+			"/qti-content-body " + unexpected("qti-feedback-block") + " (checked as a child of qti-modal-feedback, where items/item-1.xml includes the fragment)",
 		}},
 		{"content body, in an item rubric", contentBody, []string{"item rubric"}, []string{
-			"/qti-content-body unexpected child element qti-feedback-block (checked as a child of qti-rubric-block of qti-item-body, where items/item-1.xml includes the fragment)",
+			"/qti-content-body " + unexpected("qti-feedback-block") + " (checked as a child of qti-rubric-block of qti-item-body, where items/item-1.xml includes the fragment)",
 		}},
 		{"content body, in a section rubric", contentBody, []string{"section rubric"}, []string{
-			"/qti-content-body unexpected child element qti-feedback-block (checked as a child of qti-rubric-block of qti-assessment-section, where test.xml includes the fragment)",
+			"/qti-content-body " + unexpected("qti-feedback-block") + " (checked as a child of qti-rubric-block of qti-assessment-section, where test.xml includes the fragment)",
 		}},
 		{"invalid content body", `<qti-content-body` + asi + `><qti-value>1</qti-value></qti-content-body>`, nil, []string{
-			"/qti-content-body unexpected child element qti-value (checked as a child of qti-modal-feedback: the fragment " +
+			"/qti-content-body " + unexpected("qti-value") + " (checked as a child of qti-modal-feedback: the fragment " +
 				"is valid in none of the 7 places the validator knows for a qti-content-body, and has the fewest errors in this one)",
 		}},
 
@@ -649,12 +650,12 @@ func TestFragmentWhereIncluded(t *testing.T) {
 		{"feedback block with an interaction, in an item body", feedback(asi, interaction), []string{"item body"}, nil},
 		{"feedback block with an interaction, in a div", feedback(asi, interaction), []string{"div in item body"}, nil},
 		{"feedback block with an interaction, in a template block", feedback(asi, interaction), []string{"template body"}, []string{
-			"/qti-feedback-block/qti-content-body unexpected child element qti-extended-text-interaction (checked as a child of " +
+			"/qti-feedback-block/qti-content-body " + unexpected("qti-extended-text-interaction") + " (checked as a child of " +
 				"qti-content-body of qti-template-block of qti-item-body, where items/item-1.xml includes the fragment)",
 		}},
 		{"template block with a feedback block, in an item body", template(feedback("", `<p>x</p>`)), []string{"item body"}, nil},
 		{"template block with a feedback block, in an item rubric", template(feedback("", `<p>x</p>`)), []string{"item rubric body"}, []string{
-			"/qti-template-block/qti-content-body unexpected child element qti-feedback-block (checked as a child of " +
+			"/qti-template-block/qti-content-body " + unexpected("qti-feedback-block") + " (checked as a child of " +
 				"qti-content-body of qti-rubric-block of qti-item-body, where items/item-1.xml includes the fragment)",
 		}},
 	} {
@@ -665,13 +666,29 @@ func TestFragmentWhereIncluded(t *testing.T) {
 				if e.Code != qti.CodeValidation || e.Line != 1 || e.File != "items/frag.xml" {
 					t.Errorf("got %+v", e)
 				}
-				got = append(got, e.Path+" "+e.Message)
+				got = append(got, e.Path+" "+withoutExpected(e.Message))
 			}
 			if !slices.Equal(got, tc.errors) || f.Valid != (len(tc.errors) == 0) || f.Skipped || f.Schema != qti.SchemaFragment || !f.Ran.Schema {
 				t.Fatalf("got %+v\nerrors\n%q\nwant\n%q", f, got, tc.errors)
 			}
 		})
 	}
+}
+
+// unexpected is the start of the XSD library's message for an element of
+// the QTI namespace that its parent does not allow.
+func unexpected(name string) string {
+	return `unexpected child element "{` + qti.NamespaceASI + `}` + name + `"`
+}
+
+// expectedChildren is the list of the elements the XSD library would have
+// allowed instead, which it puts behind an unexpected or missing child.
+var expectedChildren = regexp.MustCompile(`; expected next child \[[^\]]*\]`)
+
+// withoutExpected drops that list from a message: it is long, and it says
+// more about the schema than about the fragment.
+func withoutExpected(message string) string {
+	return expectedChildren.ReplaceAllString(message, "")
 }
 
 // The findings of a fragment that is validated where it is included are

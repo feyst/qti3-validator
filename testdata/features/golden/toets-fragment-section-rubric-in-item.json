@@ -11,7 +11,7 @@
           "path": "/qti-rubric-block",
           "resource": "/fragments/aanwijzing.xml"
         },
-        "message": "missing required attribute use (checked as a child of qti-item-body, where items/keuze.xml includes the fragment)",
+        "message": "missing required attribute \"use\" (checked as a child of qti-item-body, where items/keuze.xml includes the fragment)",
         "title": "XML Schema validation"
       }
     ],

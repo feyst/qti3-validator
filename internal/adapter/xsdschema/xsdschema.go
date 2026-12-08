@@ -136,7 +136,7 @@ func verdictFor(err error) app.SchemaVerdict {
 		// The library has no code of its own for an IDREF without its ID:
 		// it is a validation.type error like any other, told apart by the
 		// start of its message (app's TestFragmentUnresolvedIDRef pins it).
-		if diag.Code() == xsderrors.CodeValidationType && strings.HasPrefix(diag.Message(), unresolvedIDRef) {
+		if diag.Code() == xsderrors.CodeValidationType && isUnresolvedIDRef(diag.Message()) {
 			v.UnresolvedIDRefs = append(v.UnresolvedIDRefs, len(v.Findings))
 		}
 		code, outcome := classify(diag)
@@ -185,11 +185,15 @@ func classify(diag *xsderrors.Error) (qti.Code, qti.Outcome) {
 	return qti.CodeInternal, qti.OutcomeInternal
 }
 
-// unresolvedIDRef starts the library's message for an IDREF whose ID is not
-// in the document. The library reports these at the end of the document,
-// after every other error, so the ones a fragment drops never take the room
-// of another error under MaxErrors.
-const unresolvedIDRef = "IDREF does not resolve"
+// isUnresolvedIDRef tells whether message is the library's message for an
+// IDREF whose ID is not in the document: `IDREF "x" does not match any xs:ID
+// value in the document`. The library reports these at the end of the
+// document, after every other error, so the ones a fragment drops never take
+// the room of another error under MaxErrors.
+func isUnresolvedIDRef(message string) bool {
+	return strings.HasPrefix(message, "IDREF ") &&
+		strings.HasSuffix(message, " does not match any xs:ID value in the document")
+}
 
 // DeclaredElements reads the names of the elements the schema at schemaURL
 // declares in its target namespace: at the top level, and locally inside

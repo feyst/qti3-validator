@@ -154,7 +154,7 @@ validator does not report a root that is not allowed in the element that
 includes it at all, such as a `qti-rubric-block` in a `div`.
 
 An error of one of the five roots says after its message in which element it
-was found, for example `missing required attribute use (checked as a child
+was found, for example `missing required attribute "use" (checked as a child
 of qti-item-body, where items/item-1.xml includes the fragment)`, or
 `(checked as a child of qti-modal-feedback: the fragment is valid in none
 of the 7 places the validator knows for a qti-content-body, and has the

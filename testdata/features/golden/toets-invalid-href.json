@@ -11,7 +11,7 @@
           "path": "/manifest/resources/resource/file",
           "resource": "/imsmanifest.xml"
         },
-        "message": "invalid attribute href: invalid anyURI",
+        "message": "invalid attribute \"href\": value \"media/100%.png\" is not valid for xs:anyURI: invalid anyURI",
         "title": "XML Schema validation"
       },
       {
