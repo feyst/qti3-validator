@@ -200,7 +200,7 @@ fi
 if [ -z "$bump" ]; then
   # Tests, their data and their helpers are not in the image.
   if [ -n "$base" ] && git diff --quiet "$base" HEAD -- \
-      go.mod go.sum Dockerfile cmd internal rules third_party \
+      go.mod go.sum Dockerfile cmd internal rules \
       ':(exclude)*_test.go' ':(exclude)internal/testutil' \
       ':(exclude,glob)internal/**/testdata/**' ':(exclude,glob)cmd/**/testdata/**'; then
     echo "Nothing in the image changed since $base" >&2

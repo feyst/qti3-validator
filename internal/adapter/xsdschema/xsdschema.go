@@ -163,13 +163,17 @@ func verdictFor(err error) app.SchemaVerdict {
 
 func classify(diag *xsderrors.Error) (qti.Code, qti.Outcome) {
 	switch diag.Code() {
-	case xsderrors.CodeFormatXML, xsderrors.CodeValidationXML:
+	case xsderrors.CodeValidationXML:
 		return qti.CodeInvalidXML, qti.OutcomeMalformed
 	case xsderrors.CodeUnsupportedNonUTF8:
 		return qti.CodeUnsupportedEncoding, qti.OutcomeInvalid
-	case xsderrors.CodeValidationLimit, xsderrors.CodeFormatLimit:
+	case xsderrors.CodeValidationLimit:
 		return qti.CodeLimitExceeded, qti.OutcomeInvalid
-	case xsderrors.CodeValidationSession, xsderrors.CodeValidationOption, xsderrors.CodeFormatOption:
+	case xsderrors.CodeValidationSession, xsderrors.CodeValidationOption:
+		return qti.CodeInternal, qti.OutcomeInternal
+	case xsderrors.CodeValidationRead:
+		// The document is read from memory, so a read error is the
+		// service's fault, not the document's.
 		return qti.CodeInternal, qti.OutcomeInternal
 	}
 	switch diag.Category() {

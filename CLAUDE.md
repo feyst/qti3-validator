@@ -27,6 +27,6 @@ The code embeds the fetched schemas; the targets fetch them when needed,
 
 - Code, comments, docs and commit messages are in English, in the full,
   plain sentences of the existing comments.
-- Standard library first; the only dependency is the patched XSD library in
-  `third_party/xsd`, left as it is upstream.
-- `testdata/`, `examples/` and `third_party/` stay byte for byte as they are.
+- Standard library first; the only dependency is the XSD library,
+  `github.com/jacoelho/xsd`.
+- `testdata/` and `examples/` stay byte for byte as they are.
