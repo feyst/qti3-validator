@@ -135,7 +135,8 @@ func verdictFor(err error) app.SchemaVerdict {
 		}
 		// The library has no code of its own for an IDREF without its ID:
 		// it is a validation.type error like any other, told apart by the
-		// start of its message (app's TestFragmentUnresolvedIDRef pins it).
+		// start and the end of its message (app's TestFragmentUnresolvedIDRef
+		// pins it).
 		if diag.Code() == xsderrors.CodeValidationType && isUnresolvedIDRef(diag.Message()) {
 			v.UnresolvedIDRefs = append(v.UnresolvedIDRefs, len(v.Findings))
 		}

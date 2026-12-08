@@ -218,7 +218,7 @@ func TestFragmentUnresolvedIDRef(t *testing.T) {
 		t.Fatalf("whole item: %+v", res)
 	}
 	for i, id := range []string{"nope", "zz"} {
-		if e := res.Errors[i]; e.Code != qti.CodeValidation || !strings.Contains(e.Message, "IDREF") || !strings.HasSuffix(e.Message, id) {
+		if e := res.Errors[i]; e.Code != qti.CodeValidation || !strings.HasPrefix(e.Message, `IDREF "`+id+`" `) {
 			t.Errorf("whole item: %+v", e)
 		}
 	}
