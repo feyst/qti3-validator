@@ -36,7 +36,6 @@ rules that keep it that way, are in [ARCHITECTURE.md](ARCHITECTURE.md).
 | `internal/lib/xmldoc` | Root detection and well-formedness checks |
 | `internal/lib/xmlenc` | UTF-16 to UTF-8 for schema files |
 | `internal/lib/xsdelements` | The names of the elements an XSD declares, read at build time and loaded at startup |
-| `third_party/xsd` | Patched copy of `github.com/jacoelho/xsd`, see [Implementation notes](#implementation-notes) |
 | `testdata` | Fixtures; see [testdata/README.md](testdata/README.md) |
 
 ## How it works
@@ -55,8 +54,8 @@ qti-validator -check: everything compiles, and
   the element names are those of the XSDs
 ```
 
-The XSD validator is [`github.com/jacoelho/xsd`](https://github.com/jacoelho/xsd),
-patched (see [Implementation notes](#implementation-notes)). The XPath 1.0 engine and
+The XSD validator is [`github.com/jacoelho/xsd`](https://github.com/jacoelho/xsd).
+The XPath 1.0 engine and
 the Schematron engine are part of this repository.
 
 ## Schemas
@@ -344,7 +343,7 @@ docker buildx build --platform linux/amd64,linux/arm64 .
 
 Releases are automatic. When a build of main finds that anything that goes
 into the image changed since the last tag `vX.Y.Z` (`go.mod`, `go.sum`, the
-Dockerfile, the rules, `third_party` and the code in `cmd` and `internal`,
+Dockerfile, the rules and the code in `cmd` and `internal`,
 without tests, `testdata` directories and `internal/testutil`), it releases
 the next patch version: the image gets the tags `X.Y.Z`, `X.Y` and `X`, the binary
 reports that version, and the commit gets an annotated tag and a GitHub
@@ -444,47 +443,28 @@ git ls-remote https://github.com/actions/checkout.git 'refs/tags/v7.0.1*'
 
 For an annotated tag that prints two lines; take the one ending in `^{}`.
 
-Two things do not update by themselves:
+One update does not merge by itself, and one thing does not update by
+itself:
 
-- **The XSD library.** `go.mod` replaces `github.com/jacoelho/xsd` with the
-  patched copy in `third_party/xsd`, which Dependabot cannot see or update.
-  The workflow `.github/workflows/xsd-upstream.yml` compares the version
-  `go.mod` requires with the latest upstream release every week and opens an
-  issue "jacoelho/xsd vX.Y.Z is available" when a newer one is out; a later
-  release updates that issue instead of opening another. Closing it skips
-  that release: the workflow does not open it again, and reports the next
-  release in a new issue. The workflow knows its own issues by their author,
-  the workflow's token, and the label `xsd-upstream`; an issue with the same
-  title that someone else opened or closed changes nothing. What to do with
-  the issue is under [Updating the XSD library](#updating-the-xsd-library).
+- **The XSD library.** Dependabot opens its updates like those of any other
+  Go module, but they do not merge automatically, not even minor and patch
+  ones: the library parses every upload. What to do with such a pull
+  request is under [Updating the XSD library](#updating-the-xsd-library).
 - **The schemas.** They are pinned by checksum on purpose; see
   [Schemas](#schemas).
 
 ### Updating the XSD library
 
-The library parses every upload, so upstream's fixes should not wait long.
-With `vX.Y.Z` the new release:
+The library parses every upload, so upstream's fixes should not wait long,
+but an update waits for a person. Before merging Dependabot's pull request,
+or an update made by hand with `go get github.com/jacoelho/xsd@vX.Y.Z`:
 
-1. Read the changes since the current version. If the release contains the
-   fix of [jacoelho/xsd#134](https://github.com/jacoelho/xsd/pull/134), the
-   patch is no longer needed: remove the `replace` line from `go.mod`,
-   `third_party/xsd` and the patch, run
-   `go get github.com/jacoelho/xsd@vX.Y.Z`, and go to step 6.
-2. Check out upstream at the release:
-   `git clone --branch vX.Y.Z --depth 1 https://github.com/jacoelho/xsd.git /tmp/xsd`.
-3. Apply the patch there:
-   `git -C /tmp/xsd apply --3way "$PWD/third_party/xsd-element-type-recursion.patch"`.
-   Resolve what does not apply, and run upstream's tests (`go test ./...` in
-   `/tmp/xsd`); the patch brings its own regression tests.
-4. Stage the result (`git -C /tmp/xsd add -A`), write the patch again
-   (`git -C /tmp/xsd diff --cached > third_party/xsd-element-type-recursion.patch`),
-   and replace `third_party/xsd` with the patched sources: `LICENSE`, `go.mod`
-   and the `.go` files that are not tests, in the same directories.
-5. Set the version in `go.mod` (`require github.com/jacoelho/xsd vX.Y.Z`),
-   which is what the workflow compares, and under
-   [Implementation notes](#implementation-notes).
-6. Run `make check` and `make corpus`, and measure memory as described under
+1. Read the changes since the current version, and adapt
+   `internal/adapter/xsdschema` to error codes that were added, renamed or
+   removed: `classify` maps them to the codes of the report.
+2. Run `make check` and `make corpus`, and measure memory as described under
    [Performance and memory](#performance-and-memory).
+3. Set the version under [Implementation notes](#implementation-notes).
 
 ## Tests, linters and benchmarks
 
@@ -509,8 +489,7 @@ regardless. The Makefile runs one recipe at a time, also under `-j`.
   including `gosec`, `errorlint`, `gocritic` and `revive`, and `depguard`
   rules that enforce the layering of [ARCHITECTURE.md](ARCHITECTURE.md). An
   import that crosses a layer the wrong way fails the build.
-- **Formatting:** `make fmt` (gofumpt, goimports). `third_party/` is left as
-  it is upstream.
+- **Formatting:** `make fmt` (gofumpt, goimports).
 - **Vulnerabilities:** `govulncheck` on the dependencies.
 
 The tests are layered like the code:
@@ -723,19 +702,13 @@ The XML documents inside the packages count as documents of the corpus too.
   `xml:lang` required on `<ssml:speak>`, and `name` required on `<ssml:mark>`.
 - **UTF-8 only:** documents must be UTF-8 (or ASCII). A UTF-16 document gets
   `unsupported_encoding`.
-- **Patched XSD library:** the library,
-  [`github.com/jacoelho/xsd`](https://github.com/jacoelho/xsd) v0.6.3, rejects
-  the QTI ASI schema with `cyclic complex type BasePromptInteractionDType`. That
-  is a false positive: the "cycle" runs through element declarations
-  (interaction → prompt → object → drawing interaction), not through type
-  derivation. `third_party/xsd` holds the library's non-test sources with a
-  fix, in [`third_party/xsd-element-type-recursion.patch`](third_party/xsd-element-type-recursion.patch).
-  The same change is proposed upstream as
-  [jacoelho/xsd#134](https://github.com/jacoelho/xsd/pull/134). It passes the
-  library's full verification set, W3C corpus included, and adds regression
-  tests. Once it is released, drop the `replace` directive in `go.mod` and the
-  directory. Until then the copy is updated by hand; see
-  [Updating the XSD library](#updating-the-xsd-library).
+- **XSD library:** [`github.com/jacoelho/xsd`](https://github.com/jacoelho/xsd)
+  v0.7.2. Before that release it rejected the QTI ASI schema with
+  `cyclic complex type BasePromptInteractionDType`, a false positive: the
+  "cycle" runs through element declarations (interaction → prompt → object →
+  drawing interaction), not through type derivation. Until then this
+  repository carried a patched copy; the regression tests of that patch pass
+  against v0.7.2 as it is.
 - **XSDs compiled at startup:** the XSD library cannot serialize a compiled
   schema, so the binary carries the compressed XSDs, about 2.7 MB, and
   compiles them at startup. The Schematron rules are compiled at build time,

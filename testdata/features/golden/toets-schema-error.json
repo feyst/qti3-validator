@@ -11,7 +11,7 @@
           "path": "/qti-assessment-item/qti-item-body/p/qti-text-entry-interaction",
           "resource": "/items/invul.xml"
         },
-        "message": "invalid attribute expected-length: invalid decimal",
+        "message": "invalid attribute \"expected-length\": value \"tien\" is not valid for xs:nonNegativeInteger: invalid integer",
         "title": "XML Schema validation"
       }
     ],

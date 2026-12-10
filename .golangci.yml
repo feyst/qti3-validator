@@ -103,15 +103,12 @@ linters:
       # lexer and parser switch on token kinds where most cases do nothing.
       explicit-exhaustive-switch: true
   exclusions:
-    paths: [third_party] # a vendored copy kept identical to upstream
     presets: [std-error-handling]
     rules:
       - path: _test\.go
         linters: [dupl, gosec, gocognit, errcheck]
 
 formatters:
-  exclusions:
-    paths: [third_party]
   enable:
     - gofumpt
     - goimports

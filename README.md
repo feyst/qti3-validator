@@ -273,5 +273,5 @@ deployments, a read-only container, Docker Compose, Kubernetes and logging.
 
 ## License
 
-[MIT](LICENSE). The patched copy of `github.com/jacoelho/xsd` in `third_party/`
-and the fixtures from `php-qti3` in `testdata/` keep their own MIT licenses.
+[MIT](LICENSE). The fixtures from `php-qti3` in `testdata/` keep their own
+MIT license.

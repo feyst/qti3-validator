@@ -11,7 +11,7 @@
           "path": "/qti-response-condition/qti-response-if",
           "resource": "/fragments/regel.xml"
         },
-        "message": "unexpected child element {http://www.imsglobal.org/xsd/imsqtiasi_v3p0}qti-set-outcome-waarde",
+        "message": "unexpected child element \"{http://www.imsglobal.org/xsd/imsqtiasi_v3p0}qti-set-outcome-waarde\"; expected next child [\"{http://www.imsglobal.org/xsd/imsqtiasi_v3p0}qti-exit-response\", \"{http://www.imsglobal.org/xsd/imsqtiasi_v3p0}qti-lookup-outcome-value\", \"{http://www.imsglobal.org/xsd/imsqtiasi_v3p0}qti-response-condition\", \"{http://www.imsglobal.org/xsd/imsqtiasi_v3p0}qti-response-processing-fragment\", \"{http://www.imsglobal.org/xsd/imsqtiasi_v3p0}qti-set-outcome-value\", \"{http://www.w3.org/2001/XInclude}include\"]",
         "title": "XML Schema validation"
       }
     ],
