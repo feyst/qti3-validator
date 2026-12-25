@@ -149,8 +149,8 @@ func verdictFor(err error) app.SchemaVerdict {
 		}
 		v.Findings = append(v.Findings, qti.Finding{
 			Code:    code,
-			Line:    diag.Line(),
-			Column:  diag.Column(),
+			Line:    int(diag.Line()),
+			Column:  int(diag.Column()),
 			Path:    diag.Path(),
 			Message: message,
 		})

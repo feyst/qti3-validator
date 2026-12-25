@@ -705,7 +705,7 @@ The XML documents inside the packages count as documents of the corpus too.
 - **UTF-8 only:** documents must be UTF-8 (or ASCII). A UTF-16 document gets
   `unsupported_encoding`.
 - **XSD library:** [`github.com/jacoelho/xsd`](https://github.com/jacoelho/xsd)
-  v0.7.3. Before v0.7.2 it rejected the QTI ASI schema with
+  v0.7.8. Before v0.7.2 it rejected the QTI ASI schema with
   `cyclic complex type BasePromptInteractionDType`, a false positive: the
   "cycle" runs through element declarations (interaction → prompt → object →
   drawing interaction), not through type derivation. Until then this
