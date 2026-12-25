@@ -1441,7 +1441,10 @@
     "outcome": "VALID"
   },
   "qtiv3-examples/tests/rtest27.xml": {
-    "outcome": "VALID"
+    "outcome": "WARNING",
+    "codes": [
+      "schematron"
+    ]
   },
   "qtiv3-examples/usageData/example.xml": {
     "outcome": "FATAL",

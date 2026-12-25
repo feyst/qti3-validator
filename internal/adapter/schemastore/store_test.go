@@ -44,6 +44,25 @@ func TestOverridesArePinned(t *testing.T) {
 			t.Errorf("override %s is not in schemas.lock", u)
 		}
 	}
+	for u := range edits {
+		if !urls[u] {
+			t.Errorf("edited schema %s is not in schemas.lock", u)
+		}
+	}
+}
+
+// An edit that does not fit the schema is an error, not a schema without
+// the edit.
+func TestApplyEdits(t *testing.T) {
+	list := []edit{{old: "<a/>", new: "<b/>"}}
+	if got, err := applyEdits([]byte("x<a/>y"), list); err != nil || string(got) != "x<b/>y" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	for _, data := range []string{"xy", "<a/><a/>"} {
+		if got, err := applyEdits([]byte(data), list); err == nil {
+			t.Errorf("%s: got %q, want an error", data, got)
+		}
+	}
 }
 
 func TestOpen(t *testing.T) {

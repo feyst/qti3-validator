@@ -251,7 +251,7 @@ func compileCustomXSD(dir validatorsDir, name string, data []byte, embedded xsds
 	if err != nil {
 		return nil, dir.errorf(name, "%w", err)
 	}
-	src := xsd.Bytes(name, data).WithResolver(mountedResolver{dir: dir, embedded: embedded})
+	src := xsd.Bytes(name, data).WithResolver(mountedResolver{dir: dir, embedded: embedded}.ResolveSchema)
 	checker, err := xsdschema.Compile(src)
 	if err != nil {
 		return nil, dir.errorf(name, "%w", err)
@@ -330,7 +330,8 @@ type mountedResolver struct {
 	embedded xsdschema.Resolver
 }
 
-// ResolveSchema implements xsd.Resolver.
+// ResolveSchema resolves an include or import of a schema; it is an
+// xsd.Resolver.
 func (r mountedResolver) ResolveSchema(base, location string) (xsd.SchemaSource, error) {
 	if strings.HasPrefix(base, embeddedSchemaPrefix) || strings.Contains(location, "://") {
 		ref, err := url.Parse(location)

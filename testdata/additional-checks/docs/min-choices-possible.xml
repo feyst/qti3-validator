@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<qti-assessment-item xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" xmlns:xi="http://www.w3.org/2001/XInclude" identifier="min-choices-possible" title="min-choices-possible" adaptive="false" time-dependent="false">
+  <qti-response-declaration identifier="R1" cardinality="multiple" base-type="identifier"/>
+  <qti-response-declaration identifier="R2" cardinality="ordered" base-type="identifier"/>
+  <qti-response-declaration identifier="R3" cardinality="single" base-type="identifier"/>
+  <qti-item-body>
+    <qti-choice-interaction response-identifier="R1" min-choices="2" max-choices="0"><qti-simple-choice identifier="c0">c0</qti-simple-choice><qti-simple-choice identifier="c1">c1</qti-simple-choice></qti-choice-interaction>
+    <qti-choice-interaction response-identifier="R1" min-choices="3" max-choices="0"><qti-simple-choice identifier="c0">c0</qti-simple-choice><qti-simple-choice identifier="c1">c1</qti-simple-choice></qti-choice-interaction>
+    <qti-choice-interaction response-identifier="R1" min-choices="3" max-choices="0"><qti-simple-choice identifier="c0">c0</qti-simple-choice><xi:include href="c.xml"/></qti-choice-interaction>
+    <qti-choice-interaction response-identifier="R1" min-choices="many" max-choices="0"><qti-simple-choice identifier="c0">c0</qti-simple-choice><qti-simple-choice identifier="c1">c1</qti-simple-choice></qti-choice-interaction>
+    <qti-choice-interaction response-identifier="R1" max-choices="9"><qti-simple-choice identifier="c0">c0</qti-simple-choice><qti-simple-choice identifier="c1">c1</qti-simple-choice></qti-choice-interaction>
+    <qti-order-interaction response-identifier="R2" min-choices="2"><qti-simple-choice identifier="c0">c0</qti-simple-choice><qti-simple-choice identifier="c1">c1</qti-simple-choice></qti-order-interaction>
+    <qti-order-interaction response-identifier="R2" min-choices="4"><qti-simple-choice identifier="c0">c0</qti-simple-choice><qti-simple-choice identifier="c1">c1</qti-simple-choice><qti-simple-choice identifier="c2">c2</qti-simple-choice></qti-order-interaction>
+    <qti-hottext-interaction response-identifier="R1" min-choices="1" max-choices="0"><p><qti-hottext identifier="h1">a</qti-hottext></p></qti-hottext-interaction>
+    <qti-hottext-interaction response-identifier="R1" min-choices="2" max-choices="0"><p><qti-hottext identifier="h1">a</qti-hottext></p></qti-hottext-interaction>
+    <qti-hotspot-interaction response-identifier="R1" min-choices="2" max-choices="0"><img src="i.png" alt="i"/><qti-hotspot-choice identifier="c0" shape="circle" coords="0,1,1"/><qti-hotspot-choice identifier="c1" shape="circle" coords="1,1,1"/></qti-hotspot-interaction>
+    <qti-hotspot-interaction response-identifier="R1" min-choices="3" max-choices="0"><img src="i.png" alt="i"/><qti-hotspot-choice identifier="c0" shape="circle" coords="0,1,1"/><qti-hotspot-choice identifier="c1" shape="circle" coords="1,1,1"/></qti-hotspot-interaction>
+    <qti-graphic-order-interaction response-identifier="R2" min-choices="3"><img src="i.png" alt="i"/><qti-hotspot-choice identifier="c0" shape="circle" coords="0,1,1"/><qti-hotspot-choice identifier="c1" shape="circle" coords="1,1,1"/></qti-graphic-order-interaction>
+    <p><qti-inline-choice-interaction response-identifier="R3" min-choices="1"><qti-inline-choice identifier="a">a</qti-inline-choice></qti-inline-choice-interaction></p>
+    <p><qti-inline-choice-interaction response-identifier="R3" min-choices="2"><qti-inline-choice identifier="a">a</qti-inline-choice></qti-inline-choice-interaction></p>
+  </qti-item-body>
+</qti-assessment-item>

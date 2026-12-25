@@ -257,8 +257,6 @@ deployments, a read-only container, Docker Compose, Kubernetes and logging.
   values and expressions have the right types.
 - **Encoding:** documents must be UTF-8 (ASCII is fine). A `DOCTYPE` is not
   accepted.
-- **SSML:** two SSML restrictions are not enforced: `version` and `xml:lang` on
-  `<ssml:speak>`, and `name` on `<ssml:mark>`.
 
 ## Documentation
 
