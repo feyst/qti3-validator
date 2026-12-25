@@ -57,6 +57,13 @@
   "qti-map-response-point uses response variable 'POINT', which must have base-type point and a qti-area-mapping.",
   "qti-map-response-point uses response variable 'RESPONSE', which must have base-type point and a qti-area-mapping."
  ],
+ "min-choices-possible.xml": [
+  "[warning] qti-choice-interaction requires at least 3 choices, but offers only 2.",
+  "[warning] qti-graphic-order-interaction requires at least 3 choices, but offers only 2.",
+  "[warning] qti-hotspot-interaction requires at least 3 choices, but offers only 2.",
+  "[warning] qti-hottext-interaction requires at least 2 choices, but offers only 1.",
+  "[warning] qti-order-interaction requires at least 4 choices, but offers only 3."
+ ],
  "response-declaration-exists.xml": [
   "qti-text-entry-interaction has string-identifier 'ALSO_MISSING', which is not a declared response variable.",
   "qti-text-entry-interaction is bound to 'MISSING', which is not a declared response variable."
@@ -84,6 +91,15 @@
   "[warning] Response processing template 'https://example.org/rp/house-template.xml' is not defined by QTI 3 and has no template-location."
  ],
  "response-processing-valid.xml": [],
+ "section-identifier-exists.xml": [
+  "[warning] qti-number-correct selects the items of section 'S9', but the test has no section with that identifier, so it selects none.",
+  "[warning] qti-outcome-maximum selects the items of section 'S9', but the test has no section with that identifier, so it selects none.",
+  "[warning] qti-test-variables selects the items of section 'P1', but the test has no section with that identifier, so it selects none.",
+  "[warning] qti-test-variables selects the items of section 's1', but the test has no section with that identifier, so it selects none."
+ ],
+ "section-identifier-section-ref.xml": [
+  "[warning] qti-variable weights 'I1.SCORE' by 'W9', but the item reference has no qti-weight with that identifier."
+ ],
  "set-target-declared.xml": [
   "qti-set-correct-response sets 'NO_RESPONSE', which is not a declared response variable.",
   "qti-set-default-value sets 'NO_VARIABLE', which is not a declared response or outcome variable.",
@@ -130,5 +146,11 @@
  "variable-used.xml": [
   "[warning] Outcome variable 'MAXSCORE' is declared but not used in response processing.",
   "[warning] Template variable 'UNUSED_T' is declared but not used in template processing."
+ ],
+ "weight-declared.xml": [
+  "[warning] qti-outcome-minimum weights its items by 'W9', but no item reference of the test has a qti-weight with that identifier.",
+  "[warning] qti-test-variables weights its items by 'W9', but no item reference of the test has a qti-weight with that identifier.",
+  "[warning] qti-variable weights 'I1.SCORE' by 'W2', but the item reference has no qti-weight with that identifier.",
+  "[warning] qti-variable weights 'I2.SCORE' by 'W9', but the item reference has no qti-weight with that identifier."
  ]
 }

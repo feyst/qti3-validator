@@ -310,6 +310,29 @@ func scalingCases() []scalingCase {
 			return test(score, rep(n, each(`<qti-assessment-item-ref identifier="I%d" href="i%d.xml"/>`)),
 				`<qti-outcome-processing>`+setScore(`<qti-sum>`+rep(n, each(`<qti-variable identifier="X%d.SCORE"/>`))+`</qti-sum>`)+`</qti-outcome-processing>`)
 		}},
+		{name: "rules/section-identifier-exists/ok", want: "valid", doc: func(n int) string {
+			return test(score, rep(n, each(`<qti-assessment-section identifier="Q%d" title="Q" visible="true"/>`)),
+				`<qti-outcome-processing>`+setScore(`<qti-sum>`+rep(n, each(`<qti-test-variables section-identifier="Q%d" variable-identifier="SCORE"/>`))+`</qti-sum>`)+`</qti-outcome-processing>`)
+		}},
+		{name: "rules/section-identifier-exists/warnings", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return test(score, rep(n, each(`<qti-assessment-section identifier="Q%d" title="Q" visible="true"/>`)),
+				`<qti-outcome-processing>`+setScore(`<qti-sum>`+rep(n, each(`<qti-test-variables section-identifier="X%d" variable-identifier="SCORE"/>`))+`</qti-sum>`)+`</qti-outcome-processing>`)
+		}},
+		{name: "rules/weight-declared/ok", want: "valid", doc: func(n int) string {
+			return test(score, rep(n, each(`<qti-assessment-item-ref identifier="I%d" href="i%d.xml"><qti-weight identifier="W" value="2"/></qti-assessment-item-ref>`)),
+				`<qti-outcome-processing>`+setScore(`<qti-sum>`+rep(n, each(`<qti-variable identifier="I%d.SCORE" weight-identifier="W"/>`))+`</qti-sum>`)+`</qti-outcome-processing>`)
+		}},
+		{name: "rules/weight-declared/warnings", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return test(score, rep(n, each(`<qti-assessment-item-ref identifier="I%d" href="i%d.xml"><qti-weight identifier="W%d" value="2"/></qti-assessment-item-ref>`)),
+				`<qti-outcome-processing>`+setScore(`<qti-sum>`+rep(n, each(`<qti-variable identifier="I%d.SCORE" weight-identifier="X%d"/><qti-test-variables variable-identifier="SCORE" weight-identifier="X%d"/>`))+`</qti-sum>`)+`</qti-outcome-processing>`)
+		}},
+		{name: "rules/min-choices-possible/ok", want: "valid", doc: func(n int) string {
+			return item(response, `<qti-choice-interaction response-identifier="RESPONSE" min-choices="1" max-choices="1">`+rep(n, each(`<qti-simple-choice identifier="c%d">x</qti-simple-choice>`))+`</qti-choice-interaction>`, "")
+		}},
+		{name: "rules/min-choices-possible/warnings", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return item(rep(n, each(`<qti-response-declaration identifier="R%d" cardinality="multiple" base-type="identifier"/>`)),
+				rep(n, each(`<qti-choice-interaction response-identifier="R%d" min-choices="2" max-choices="0"><qti-simple-choice identifier="a">a</qti-simple-choice></qti-choice-interaction>`)), "")
+		}},
 		{name: "rules/variable-declared/test violations", want: string(qti.CodeSchematron), doc: func(n int) string {
 			return test(score, `<qti-assessment-item-ref identifier="I" href="i.xml"/>`,
 				`<qti-outcome-processing>`+setScore(`<qti-sum>`+rep(n, each(`<qti-variable identifier="NONE%d"/>`))+`</qti-sum>`)+`</qti-outcome-processing>`)

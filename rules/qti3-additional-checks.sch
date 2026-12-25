@@ -23,12 +23,17 @@
 <sch:schema xmlns:sch="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt">
   <sch:title>QTI 3 additional checks</sch:title>
   <sch:ns prefix="qti" uri="http://www.imsglobal.org/xsd/imsqtiasi_v3p0"/>
+  <sch:ns prefix="xi" uri="http://www.w3.org/2001/XInclude"/>
 
   <!-- The variables a document declares. -->
   <sch:let name="responses" value="//qti:qti-response-declaration/@identifier"/>
   <sch:let name="outcomes" value="//qti:qti-outcome-declaration/@identifier"/>
   <sch:let name="templates" value="//qti:qti-template-declaration/@identifier"/>
   <sch:let name="contexts" value="//qti:qti-context-declaration/@identifier"/>
+
+  <!-- The sections of a test, and the weights of its items. -->
+  <sch:let name="sections" value="//qti:qti-assessment-section/@identifier"/>
+  <sch:let name="weights" value="//qti:qti-weight/@identifier"/>
 
   <!--
     Interactions must be bound to a declared response variable.
@@ -243,6 +248,65 @@
       <sch:assert test="//qti:qti-assessment-section-ref
                         or substring-before(@identifier, '.') = //qti:*[self::qti:qti-assessment-item-ref or self::qti:qti-assessment-section or self::qti:qti-test-part]/@identifier">
         <sch:name/> refers to '<sch:value-of select="@identifier"/>', but the test has no item reference, section or test part '<sch:value-of select="substring-before(@identifier, '.')"/>'.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    Practical: outcome processing that selects items by section, such as
+    qti-test-variables with a section-identifier, selects none when the test
+    has no such section, so the score it computes misses them. Not checked
+    in a test with section references or XIncludes: the section may be in
+    another file.
+  -->
+  <sch:pattern id="section-identifier-exists">
+    <sch:rule context="qti:qti-assessment-test//qti:*[@section-identifier]">
+      <sch:assert role="warning" test="@section-identifier = $sections or //qti:qti-assessment-section-ref or //xi:include">
+        <sch:name/> selects the items of section '<sch:value-of select="@section-identifier"/>', but the test has no section with that identifier, so it selects none.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    Practical: a weight-identifier names a qti-weight of the item reference.
+    Without that weight the value counts unweighted, and nothing says so. An
+    item that the test does not reference is for test-item-variable to
+    report, or is in another file. For an element that selects several
+    items, one of them must have the weight.
+  -->
+  <sch:pattern id="weight-declared">
+    <sch:rule context="qti:qti-assessment-test//qti:qti-variable[@weight-identifier]">
+      <sch:let name="item" value="//qti:qti-assessment-item-ref[@identifier = substring-before(current()/@identifier, '.')]"/>
+      <sch:assert role="warning" test="not($item) or $item/qti:qti-weight/@identifier = @weight-identifier or $item//xi:include">
+        <sch:name/> weights '<sch:value-of select="@identifier"/>' by '<sch:value-of select="@weight-identifier"/>', but the item reference has no qti-weight with that identifier.
+      </sch:assert>
+    </sch:rule>
+    <sch:rule context="qti:qti-assessment-test//qti:*[@weight-identifier]">
+      <sch:assert role="warning" test="@weight-identifier = $weights or //qti:qti-assessment-section-ref or //xi:include">
+        <sch:name/> weights its items by '<sch:value-of select="@weight-identifier"/>', but no item reference of the test has a qti-weight with that identifier.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    Practical: a candidate cannot make more choices than the interaction
+    offers, so no response satisfies a higher min-choices. Choices may also
+    come from an XInclude, which is not resolved here.
+  -->
+  <sch:pattern id="min-choices-possible">
+    <sch:rule context="qti:qti-choice-interaction[@min-choices] | qti:qti-order-interaction[@min-choices]">
+      <sch:assert role="warning" test="not(@min-choices &gt; count(.//qti:qti-simple-choice)) or .//xi:include">
+        <sch:name/> requires at least <sch:value-of select="@min-choices"/> choices, but offers only <sch:value-of select="count(.//qti:qti-simple-choice)"/>.
+      </sch:assert>
+    </sch:rule>
+    <sch:rule context="qti:qti-hottext-interaction[@min-choices]">
+      <sch:assert role="warning" test="not(@min-choices &gt; count(.//qti:qti-hottext)) or .//xi:include">
+        <sch:name/> requires at least <sch:value-of select="@min-choices"/> choices, but offers only <sch:value-of select="count(.//qti:qti-hottext)"/>.
+      </sch:assert>
+    </sch:rule>
+    <sch:rule context="qti:qti-hotspot-interaction[@min-choices] | qti:qti-graphic-order-interaction[@min-choices]">
+      <sch:assert role="warning" test="not(@min-choices &gt; count(.//qti:qti-hotspot-choice)) or .//xi:include">
+        <sch:name/> requires at least <sch:value-of select="@min-choices"/> choices, but offers only <sch:value-of select="count(.//qti:qti-hotspot-choice)"/>.
       </sch:assert>
     </sch:rule>
   </sch:pattern>
