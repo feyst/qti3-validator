@@ -660,7 +660,7 @@ validations run at once and the rest wait for a slot.
 
 Corpus check: the same build validated the 391 QTI 3 XML files and 28
 packages of the 1EdTech examples, and the 5 packages of php-qti3. Of the 391
-files, 345 are valid and 20 valid with warnings. 13 have errors: three break
+files, 344 are valid and 21 valid with warnings. 13 have errors: three break
 the XML Schema (`data-attributes.xml` and the manifests of the two LTI
 packages), three a 1EdTech Schematron rule (`alt` on `object` in the
 graphic gap match items), and seven have mistakes that the additional checks
@@ -698,17 +698,19 @@ The XML documents inside the packages count as documents of the corpus too.
 - **SSML:** the upstream SSML 1.1 core profile uses `xs:redefine`, which the XSD
   library does not support. A small wrapper in `internal/adapter/schemastore/overrides.go`
   includes the same upstream `synthesis-nonamespace.xsd` without the redefine.
-  As a result, two SSML restrictions are not enforced: `version` and
-  `xml:lang` required on `<ssml:speak>`, and `name` required on `<ssml:mark>`.
+  What the redefine adds, `version` and `xml:lang` required on `<ssml:speak>`
+  and `name` required on `<ssml:mark>`, is made required in that file as it
+  is served: the pinned file stays as upstream has it, and an edit whose text
+  is not in it exactly once fails the start.
 - **UTF-8 only:** documents must be UTF-8 (or ASCII). A UTF-16 document gets
   `unsupported_encoding`.
 - **XSD library:** [`github.com/jacoelho/xsd`](https://github.com/jacoelho/xsd)
-  v0.7.2. Before that release it rejected the QTI ASI schema with
+  v0.7.3. Before v0.7.2 it rejected the QTI ASI schema with
   `cyclic complex type BasePromptInteractionDType`, a false positive: the
   "cycle" runs through element declarations (interaction → prompt → object →
   drawing interaction), not through type derivation. Until then this
   repository carried a patched copy; the regression tests of that patch pass
-  against v0.7.2 as it is.
+  against the library as it is.
 - **XSDs compiled at startup:** the XSD library cannot serialize a compiled
   schema, so the binary carries the compressed XSDs, about 2.7 MB, and
   compiles them at startup. The Schematron rules are compiled at build time,

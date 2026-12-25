@@ -72,7 +72,7 @@ func (s Store) Has(schemaURL string) error {
 }
 
 // Open returns the schema at schemaURL as UTF-8. Schemas the XSD library
-// cannot compile are served from overrides instead.
+// cannot compile are served from overrides instead, or with edits.
 func (s Store) Open(schemaURL string) (io.ReadCloser, error) {
 	if override, ok := overrides[schemaURL]; ok {
 		return io.NopCloser(bytes.NewReader([]byte(override))), nil
@@ -81,7 +81,14 @@ func (s Store) Open(schemaURL string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	return openUTF8(s.fsys, name+".gz")
+	data, err := readUTF8(s.fsys, name+".gz")
+	if err != nil {
+		return nil, err
+	}
+	if data, err = applyEdits(data, edits[schemaURL]); err != nil {
+		return nil, fmt.Errorf("edit %s: %w", schemaURL, err)
+	}
+	return io.NopCloser(bytes.NewReader(data)), nil
 }
 
 // SHA256 returns the checksum of the schema at schemaURL as it is stored, in
@@ -160,11 +167,11 @@ func localPath(schemaURL string) (string, error) {
 // maxSizeHint is the largest size a gzip trailer is believed to state.
 const maxSizeHint = 64 << 20
 
-// openUTF8 opens a gzip-compressed schema file, transcoding UTF-16 to UTF-8.
+// readUTF8 reads a gzip-compressed schema file, transcoding UTF-16 to UTF-8.
 // The XSD library accepts only UTF-8, and the upstream XInclude.xsd is UTF-16
 // with a BOM. Transcoding at load time keeps the pinned files byte-identical
 // to upstream.
-func openUTF8(fsys fs.FS, name string) (io.ReadCloser, error) {
+func readUTF8(fsys fs.FS, name string) ([]byte, error) {
 	compressed, err := fs.ReadFile(fsys, name)
 	if err != nil {
 		return nil, err
@@ -189,5 +196,5 @@ func openUTF8(fsys fs.FS, name string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	return io.NopCloser(bytes.NewReader(data)), nil
+	return data, nil
 }
