@@ -62,6 +62,7 @@
   "[warning] qti-graphic-order-interaction requires at least 3 choices, but offers only 2.",
   "[warning] qti-hotspot-interaction requires at least 3 choices, but offers only 2.",
   "[warning] qti-hottext-interaction requires at least 2 choices, but offers only 1.",
+  "[warning] qti-inline-choice-interaction requires at least 2 choices, but offers only 1.",
   "[warning] qti-order-interaction requires at least 4 choices, but offers only 3."
  ],
  "response-declaration-exists.xml": [

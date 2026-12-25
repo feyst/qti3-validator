@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <qti-assessment-test xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" identifier="weight-declared" title="weight-declared">
   <qti-outcome-declaration identifier="TOTAL" cardinality="single" base-type="float"/>
+  <qti-outcome-declaration identifier="I1.OWN" cardinality="single" base-type="float"/>
   <qti-test-part identifier="P1" navigation-mode="linear" submission-mode="individual">
     <qti-assessment-section identifier="S1" title="S1" visible="true">
       <qti-assessment-item-ref identifier="I1" href="i1.xml"><qti-weight identifier="W1" value="2"/></qti-assessment-item-ref>
@@ -12,6 +13,7 @@
       <qti-sum>
         <qti-variable identifier="I1.SCORE" weight-identifier="W1"/>
         <qti-variable identifier="I1.SCORE" weight-identifier="W2"/>
+        <qti-variable identifier="I1.OWN" weight-identifier="W9"/>
         <qti-variable identifier="I2.SCORE" weight-identifier="W9"/>
         <qti-test-variables variable-identifier="SCORE" weight-identifier="W2"/>
         <qti-test-variables variable-identifier="SCORE" weight-identifier="W9"/>

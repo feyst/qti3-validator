@@ -272,12 +272,15 @@
     Without that weight the value counts unweighted, and nothing says so. An
     item that the test does not reference is for test-item-variable to
     report, or is in another file. For an element that selects several
-    items, one of them must have the weight.
+    items, one of them must have the weight. A name with a dot that the test
+    itself declares is a variable of the test, not of an item. The weights
+    of one item reference are compared one by one: it has a few, and the
+    step budget stops a document with thousands.
   -->
   <sch:pattern id="weight-declared">
     <sch:rule context="qti:qti-assessment-test//qti:qti-variable[@weight-identifier]">
       <sch:let name="item" value="//qti:qti-assessment-item-ref[@identifier = substring-before(current()/@identifier, '.')]"/>
-      <sch:assert role="warning" test="not($item) or $item/qti:qti-weight/@identifier = @weight-identifier or $item//xi:include">
+      <sch:assert role="warning" test="@identifier = $outcomes or not($item) or $item/qti:qti-weight/@identifier = @weight-identifier or $item//xi:include">
         <sch:name/> weights '<sch:value-of select="@identifier"/>' by '<sch:value-of select="@weight-identifier"/>', but the item reference has no qti-weight with that identifier.
       </sch:assert>
     </sch:rule>
@@ -297,6 +300,11 @@
     <sch:rule context="qti:qti-choice-interaction[@min-choices] | qti:qti-order-interaction[@min-choices]">
       <sch:assert role="warning" test="not(@min-choices &gt; count(.//qti:qti-simple-choice)) or .//xi:include">
         <sch:name/> requires at least <sch:value-of select="@min-choices"/> choices, but offers only <sch:value-of select="count(.//qti:qti-simple-choice)"/>.
+      </sch:assert>
+    </sch:rule>
+    <sch:rule context="qti:qti-inline-choice-interaction[@min-choices]">
+      <sch:assert role="warning" test="not(@min-choices &gt; count(.//qti:qti-inline-choice)) or .//xi:include">
+        <sch:name/> requires at least <sch:value-of select="@min-choices"/> choices, but offers only <sch:value-of select="count(.//qti:qti-inline-choice)"/>.
       </sch:assert>
     </sch:rule>
     <sch:rule context="qti:qti-hottext-interaction[@min-choices]">
