@@ -41,10 +41,11 @@ func (r Resolver) Source(schemaURL string) (xsd.SchemaSource, error) {
 	}
 	return xsd.Open(schemaURL, func() (io.ReadCloser, error) {
 		return r.Store.Open(schemaURL)
-	}).WithResolver(r), nil
+	}).WithResolver(r.ResolveSchema), nil
 }
 
-// ResolveSchema implements xsd.Resolver.
+// ResolveSchema resolves an include or import of a schema; it is an
+// xsd.Resolver.
 func (r Resolver) ResolveSchema(base, location string) (xsd.SchemaSource, error) {
 	baseURL, err := url.Parse(base)
 	if err != nil {
