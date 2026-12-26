@@ -1,0 +1,134 @@
+package qti
+
+// ReferenceSink collects what one document of a package refers to, as far as
+// CheckReferences needs it. A document can hold hundreds of thousands of
+// references, each of which takes ten times its bytes in memory, and those of
+// all documents are kept until the last one was read. So a reference that
+// resolves, and that no later check needs, is dropped at once, and of those
+// that do not resolve only as many are kept as are reported.
+//
+// What must be kept counts against Room, which the documents of a package
+// share. When it runs out the sink is Full, and takes no more.
+//
+// The zero value keeps everything.
+type ReferenceSink struct {
+	// Document is the name of the document in the package.
+	Document string
+	// Files are the names of all files of the package; nil keeps every
+	// reference, resolved or not.
+	Files map[string]bool
+	// MaxFindings is how many errors, and how many warnings, are reported
+	// for the document.
+	MaxFindings int
+	// Room is how many bytes the references of the package may still take;
+	// nil sets no limit.
+	Room *int64
+
+	// Refs is what was collected.
+	Refs DocumentReferences
+
+	full             bool
+	errors, warnings int
+	listed           map[string]bool // files a manifest reference was kept for
+	dropped          string          // the last file a manifest reference was dropped for
+}
+
+// What an entry of DocumentReferences takes, beside its strings: the entry,
+// in a slice that grows by doubling, and what the checks make of it.
+const (
+	referenceBytes   = 256
+	itemRefBytes     = 256
+	variableRefBytes = 128
+	declaredBytes    = 96
+)
+
+// Full reports that the references of the package take more than Room.
+func (s *ReferenceSink) Full() bool { return s.full }
+
+// take counts what an entry with the given strings takes against Room, and
+// reports whether it fits.
+func (s *ReferenceSink) take(n int, texts ...string) bool {
+	if s.full {
+		return false
+	}
+	if s.Room == nil {
+		return true
+	}
+	for _, t := range texts {
+		n += len(t)
+	}
+	if int64(n) > *s.Room {
+		s.full = true
+		return false
+	}
+	*s.Room -= int64(n)
+	return true
+}
+
+// AddReference adds a reference, unless it needs no further look.
+func (s *ReferenceSink) AddReference(ref Reference) {
+	if s.full || s.Files != nil && !s.needed(ref) {
+		return
+	}
+	if s.take(referenceBytes, ref.Href, ref.Fallback, ref.Within, ref.Element) {
+		s.Refs.References = append(s.Refs.References, ref)
+	}
+}
+
+// needed reports whether CheckReferences needs a reference: it gives a
+// finding that is reported, or what it refers to matters later on.
+func (s *ReferenceSink) needed(ref Reference) bool {
+	probe := refChecker{files: s.Files}
+	target := probe.checkOne(s.Document, ref)
+	if ref.Kind == RefManifestFile {
+		// A resource and its file name the same one: once is enough.
+		if s.listed[target] || target == s.dropped {
+			return false
+		}
+	}
+	if len(probe.out) > 0 {
+		count := &s.errors
+		if probe.out[0].Warning {
+			count = &s.warnings
+		}
+		if *count >= s.MaxFindings {
+			s.Refs.Omitted++
+			s.dropped = target
+			return false
+		}
+		*count++
+	} else if ref.Kind == RefManifestFile && !s.Files[target] {
+		return false // on another host
+	}
+	if ref.Kind == RefManifestFile {
+		if s.listed == nil {
+			s.listed = map[string]bool{}
+		}
+		s.listed[target] = true
+		return true
+	}
+	// The target of an XInclude is a fragment, and the type of the target is
+	// checked for a kind of reference that has one.
+	return len(probe.out) > 0 || ref.Include || rules[ref.Kind].schema != ""
+}
+
+// AddItemRef adds an item reference.
+func (s *ReferenceSink) AddItemRef(r ItemRef) {
+	if s.take(itemRefBytes, r.Identifier, r.Href) {
+		s.Refs.ItemRefs = append(s.Refs.ItemRefs, r)
+	}
+}
+
+// AddVariableRef adds a reference to a variable of an item.
+func (s *ReferenceSink) AddVariableRef(r VariableRef) {
+	if s.take(variableRefBytes, r.Item, r.Variable) {
+		s.Refs.VariableRefs = append(s.Refs.VariableRefs, r)
+	}
+}
+
+// AddDeclared adds the identifier of a declared variable.
+func (s *ReferenceSink) AddDeclared(identifier string) {
+	if s.take(declaredBytes, identifier) {
+		s.Refs.Declared = append(s.Refs.Declared, identifier)
+	}
+}

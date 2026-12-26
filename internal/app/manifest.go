@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
 	"strings"
 
@@ -11,8 +12,12 @@ import (
 
 // manifestSchemaVersion reads manifest/metadata/schemaversion. It returns an
 // empty value when the element is absent or the document cannot be read;
-// the schema reports those problems.
-func manifestSchemaVersion(data []byte) qti.DeclaredVersion {
+// the schema reports those problems. A document over the limits of the schema
+// check is not read here either.
+func manifestSchemaVersion(data []byte, maxDepth int) qti.DeclaredVersion {
+	if xmldoc.CheckLimits(data, maxDepth) != nil {
+		return qti.DeclaredVersion{}
+	}
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	var stack []string
 	for {
@@ -55,7 +60,14 @@ type manifestFile struct {
 // as the reference checks apply it. The href of a resource is what its type
 // says; a file of a resource is a fragment when any fragment resource lists
 // it, so an item may list the fragments it includes among its files.
-func manifestResources(data []byte) map[string]manifestFile {
+//
+// Only files of the package, which are in names, are in the result: a
+// manifest may list any number of others. It stops when ctx is done, and does
+// not read a document over the limits of the schema check.
+func manifestResources(ctx context.Context, data []byte, names map[string]bool, maxDepth int) map[string]manifestFile {
+	if xmldoc.CheckLimits(data, maxDepth) != nil {
+		return nil
+	}
 	hrefs := map[string]qti.ResourceKind{}
 	files := map[string]qti.ResourceKind{}
 	dec := xml.NewDecoder(bytes.NewReader(data))
@@ -63,11 +75,11 @@ func manifestResources(data []byte) map[string]manifestFile {
 	kind := qti.ResourceOther
 	add := func(to map[string]qti.ResourceKind, base, href string) {
 		target, ok := qti.PackagePath(qti.ManifestName, qti.JoinBase(base, href))
-		if ok && kind != qti.ResourceOther && to[target] != qti.ResourceFragment {
+		if ok && names[target] && kind != qti.ResourceOther && to[target] != qti.ResourceFragment {
 			to[target] = kind
 		}
 	}
-	for {
+	for ctx.Err() == nil {
 		tok, err := dec.Token()
 		if err != nil {
 			break

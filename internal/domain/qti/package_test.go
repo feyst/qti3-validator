@@ -127,7 +127,7 @@ func TestCheckReferencesInvalidHref(t *testing.T) {
 			"item.xml": {Schema: "qti-assessment-item", Refs: DocumentReferences{References: []Reference{ref(RefAsset, "100%.png")}}},
 		},
 	}
-	findings := CheckReferences(p)
+	findings := checkAll(t, p)
 	if got, want := checks(findings), []string{"imsmanifest.xml manifest-file-exists", "item.xml asset-exists"}; !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
@@ -152,12 +152,12 @@ func TestCheckReferencesToUnreadableFile(t *testing.T) {
 		},
 		Unreadable: map[string]bool{"item.xml": true},
 	}
-	if got := CheckReferences(p); len(got) != 0 {
+	if got := checkAll(t, p); len(got) != 0 {
 		t.Fatalf("got %+v", got)
 	}
 	// Without Unreadable, item.xml is a file that is not a QTI document.
 	p.Unreadable = nil
-	if got := checks(CheckReferences(p)); !slices.Equal(got, []string{"test.xml item-ref-exists"}) {
+	if got := checks(checkAll(t, p)); !slices.Equal(got, []string{"test.xml item-ref-exists"}) {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -169,7 +169,7 @@ func TestCheckReferencesWithoutQTIManifest(t *testing.T) {
 		Files:     []string{ManifestName, "item.xml", "a.png"},
 		Documents: map[string]PackageDocument{ManifestName: {}, "item.xml": {Schema: "qti-assessment-item"}},
 	}
-	if got := CheckReferences(p); len(got) != 0 {
+	if got := checkAll(t, p); len(got) != 0 {
 		t.Fatalf("got %+v", got)
 	}
 }

@@ -151,6 +151,10 @@ type phases struct {
 
 func (p *phases) Limit() int64 { return 1 << 60 }
 
+func (p *phases) KeepLimit() int64 { return 1 << 60 }
+
+func (p *phases) Keep(int64) bool { return true }
+
 func (p *phases) TryReserve(n int64) bool {
 	if n > 0 {
 		p.tried++

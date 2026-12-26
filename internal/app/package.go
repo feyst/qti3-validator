@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strings"
 
 	"qti3-validator/internal/domain/qti"
+	"qti3-validator/internal/lib/xmldoc"
 )
 
 // ValidatePackage validates every XML file in a QTI content package. Entries
@@ -24,28 +26,14 @@ func (v *Validator) ValidatePackage(ctx context.Context, q ValidatePackage) qti.
 	limits := q.Limits.WithDefaults()
 	res := qti.PackageResult{Files: []qti.FileResult{}, Outcome: qti.OutcomeValid}
 
-	archive, err := v.openArchive(q.Package, q.Size, limits.MaxFiles)
-	if errors.Is(err, ErrTooManyEntries) {
-		res.Fail(qti.OutcomeTooLarge, qti.Finding{
-			Code:    qti.CodeTooManyFiles,
-			Message: fmt.Sprintf("package has more entries than the limit of %d", limits.MaxFiles),
-		})
+	entries, outcome, refused := v.packageEntries(q, limits.MaxFiles)
+	if outcome != qti.OutcomeValid {
+		res.Fail(outcome, refused)
 		return res
 	}
-	if err != nil {
-		res.Fail(qti.OutcomeMalformed, qti.Finding{Code: qti.CodeInvalidZIP, Message: err.Error()})
-		return res
-	}
-	entries := archive.Entries()
-	if len(entries) > limits.MaxFiles {
-		res.Fail(qti.OutcomeTooLarge, qti.Finding{
-			Code:    qti.CodeTooManyFiles,
-			Message: fmt.Sprintf("package has %d entries, the limit is %d", len(entries), limits.MaxFiles),
-		})
-		return res
-	}
-
-	manifest := readManifest(entries, limits.MaxFileSize)
+	names := fileNames(entries)
+	manifest := v.readManifest(ctx, entries, names, limits.MaxFileSize)
+	kept := newPackageMemory(MemoryFrom(ctx), names)
 	req := qti.VersionRequest{Forced: q.Version, Default: manifest.version}
 	res.Version = q.Version
 	if res.Version == "" {
@@ -54,7 +42,7 @@ func (v *Validator) ValidatePackage(ctx context.Context, q ValidatePackage) qti.
 
 	hasManifest := false
 	budget := limits.MaxUncompressedSize
-	contents := qti.PackageContents{Documents: map[string]qti.PackageDocument{}, Unreadable: map[string]bool{}}
+	contents := qti.PackageContents{Files: make([]string, 0, len(names)), Documents: map[string]qti.PackageDocument{}, Unreadable: map[string]bool{}}
 	var outcomes []fileOutcome
 	for _, e := range entries {
 		name := e.Name()
@@ -81,17 +69,25 @@ func (v *Validator) ValidatePackage(ctx context.Context, q ValidatePackage) qti.
 			// would miss files.
 			stop.Message += "; " + name + " and the files after it were not validated"
 			res.Fail(qti.OutcomeTooComplex, stop)
-			v.stopFragments(ctx, outcomes, &res, limits.MaxFileSize, req)
+			v.stopFragments(ctx, outcomes, &res, limits.MaxFileSize, req, kept)
 			return res
 		}
 		listed := manifest.resources[name]
-		fr, outcome, doc := v.validateEntry(ctx, e, limits.MaxFileSize, &budget, req, listed.kind, nil)
+		fr, outcome, doc := v.validateEntry(ctx, e, limits.MaxFileSize, &budget, req, listed.kind, nil, kept)
+		if !kept.add(&fr) {
+			// The service has no room for what the package keeps: the
+			// request is answered as one that found it busy.
+			res.Files = append(res.Files, fr)
+			stop, _ := stopFinding(ErrMemoryBusy)
+			res.Fail(qti.OutcomeTooComplex, stop)
+			return res
+		}
 		if outcome == qti.OutcomeTooLarge {
 			res.Fail(qti.OutcomeTooLarge, qti.Finding{
 				Code:    qti.CodeTooLarge,
 				Message: fmt.Sprintf("XML in the package exceeds %d uncompressed bytes", limits.MaxUncompressedSize),
 			})
-			v.stopFragments(ctx, outcomes, &res, limits.MaxFileSize, req)
+			v.stopFragments(ctx, outcomes, &res, limits.MaxFileSize, req, kept)
 			return res
 		}
 		res.Files = append(res.Files, fr)
@@ -110,10 +106,11 @@ func (v *Validator) ValidatePackage(ctx context.Context, q ValidatePackage) qti.
 			contents.Unreadable[name] = true
 		}
 	}
-	v.decide(ctx, outcomes, &res, &contents, limits.MaxFileSize, req)
+	v.decide(ctx, outcomes, &res, &contents, limits.MaxFileSize, req, kept)
 	if v.references != nil {
-		applyReferenceFindings(&res, qti.CheckReferences(contents))
+		v.checkReferences(ctx, &res, contents, kept)
 	}
+	kept.note(&res)
 	if !hasManifest {
 		res.Fail(qti.OutcomeInvalid, qti.Finding{Code: qti.CodeMissingManifest, Message: "package has no " + qti.ManifestName + " at its root"})
 	}
@@ -145,7 +142,7 @@ type fileOutcome struct {
 // are not validated as fragments: each says so itself, and a finding of the
 // package names them.
 func (v *Validator) decide(ctx context.Context, outcomes []fileOutcome, res *qti.PackageResult,
-	contents *qti.PackageContents, maxSize int64, req qti.VersionRequest,
+	contents *qti.PackageContents, maxSize int64, req qti.VersionRequest, kept *packageMemory,
 ) {
 	included := qti.Inclusions(*contents)
 	stopped := false
@@ -161,7 +158,7 @@ func (v *Validator) decide(ctx context.Context, outcomes []fileOutcome, res *qti
 			// Read once more, now as a fragment. The bytes were counted
 			// against the package's budget the first time.
 			again := maxSize
-			fr, outcome, doc := v.validateEntry(ctx, u.entry, maxSize, &again, req, qti.ResourceFragment, &fragmentPlaces{included: places})
+			fr, outcome, doc := v.validateEntry(ctx, u.entry, maxSize, &again, req, qti.ResourceFragment, &fragmentPlaces{included: places}, kept)
 			switch {
 			case !u.undecided || !notQTI(fr):
 			case u.document:
@@ -177,6 +174,9 @@ func (v *Validator) decide(ctx context.Context, outcomes []fileOutcome, res *qti
 				// error.
 				fr.Valid, fr.Skipped, outcome = true, true, qti.OutcomeValid
 			}
+			if !kept.add(&fr) {
+				outcome = qti.OutcomeTooComplex // busy, as in ValidatePackage
+			}
 			res.Files[u.index], u.outcome = fr, outcome
 			if doc != nil {
 				contents.Documents[name] = *doc
@@ -190,13 +190,57 @@ func (v *Validator) decide(ctx context.Context, outcomes []fileOutcome, res *qti
 // fragments when a package stops before decide validated them, out of time
 // or over its size: until then their result is that of a file that is no
 // QTI document. Out of time, that result says they were not validated.
-func (v *Validator) stopFragments(ctx context.Context, outcomes []fileOutcome, res *qti.PackageResult, maxSize int64, req qti.VersionRequest) {
+func (v *Validator) stopFragments(ctx context.Context, outcomes []fileOutcome, res *qti.PackageResult, maxSize int64, req qti.VersionRequest, kept *packageMemory) {
 	for _, u := range outcomes {
 		if u.fragment {
 			again := maxSize
-			res.Files[u.index], _, _ = v.validateEntry(ctx, u.entry, maxSize, &again, req, qti.ResourceFragment, &fragmentPlaces{})
+			fr, _, _ := v.validateEntry(ctx, u.entry, maxSize, &again, req, qti.ResourceFragment, &fragmentPlaces{}, kept)
+			kept.add(&fr) // without room the request is answered as busy
+			res.Files[u.index] = fr
 		}
 	}
+	kept.note(res)
+}
+
+// packageEntries opens the package and returns its entries. A package that
+// is not a ZIP or has too many entries is refused as a whole: the outcome is
+// then not OutcomeValid, and the finding says why.
+func (v *Validator) packageEntries(q ValidatePackage, maxFiles int) ([]ArchiveEntry, qti.Outcome, qti.Finding) {
+	archive, err := v.openArchive(q.Package, q.Size, maxFiles)
+	switch {
+	case errors.Is(err, ErrTooManyEntries):
+		return nil, qti.OutcomeTooLarge, qti.Finding{
+			Code:    qti.CodeTooManyFiles,
+			Message: fmt.Sprintf("package has more entries than the limit of %d", maxFiles),
+		}
+	case errors.Is(err, ErrDirectoryTooLarge):
+		return nil, qti.OutcomeTooLarge, qti.Finding{
+			Code:    qti.CodeTooLarge,
+			Message: "the directory of the ZIP is too large: the names, extra fields and comments of its entries take more than 1 KiB for each of the files a package may have (MAX_FILES), and more than 1 MiB",
+		}
+	case err != nil:
+		return nil, qti.OutcomeMalformed, qti.Finding{Code: qti.CodeInvalidZIP, Message: err.Error()}
+	}
+	entries := archive.Entries()
+	if len(entries) > maxFiles {
+		return nil, qti.OutcomeTooLarge, qti.Finding{
+			Code:    qti.CodeTooManyFiles,
+			Message: fmt.Sprintf("package has %d entries, the limit is %d", len(entries), maxFiles),
+		}
+	}
+	return entries, qti.OutcomeValid, qti.Finding{}
+}
+
+// fileNames returns the names of the files among entries, without those that
+// are not safe.
+func fileNames(entries []ArchiveEntry) map[string]bool {
+	names := map[string]bool{}
+	for _, e := range entries {
+		if !e.IsDir() && qti.SafeEntryName(e.Name()) {
+			names[e.Name()] = true
+		}
+	}
+	return names
 }
 
 // notQTI reports whether the result of a file is that of well-formed XML
@@ -220,22 +264,29 @@ type manifestInfo struct {
 	resources map[string]manifestFile
 }
 
-func readManifest(entries []ArchiveEntry, maxSize int64) manifestInfo {
+// readManifest reads the manifest before the documents are validated. The
+// manifest is validated itself when its turn comes, which reports what keeps
+// it from being read here, too little memory included.
+func (v *Validator) readManifest(ctx context.Context, entries []ArchiveEntry, names map[string]bool, maxSize int64) manifestInfo {
 	info := manifestInfo{version: qti.LatestVersion().Name, resources: map[string]manifestFile{}}
-	for _, e := range entries {
-		if e.Name() != qti.ManifestName || exceeds(e.DeclaredSize(), maxSize) {
-			continue
-		}
-		data, err := readEntry(e, maxSize)
-		if err != nil {
-			break
-		}
-		if declared := manifestSchemaVersion(data).Value; qti.IsSupportedVersion(declared) {
-			info.version = declared
-		}
-		info.resources = manifestResources(data)
-		break
+	at := slices.IndexFunc(entries, func(e ArchiveEntry) bool {
+		return e.Name() == qti.ManifestName && !exceeds(e.DeclaredSize(), maxSize)
+	})
+	if at < 0 {
+		return info
 	}
+	if _, _, ok := reserveToRead(ctx, int64(entries[at].DeclaredSize())); !ok { //nolint:gosec // at most maxSize
+		return info
+	}
+	defer releaseMemory(ctx)
+	data, err := readEntry(entries[at], maxSize)
+	if err != nil {
+		return info
+	}
+	if declared := manifestSchemaVersion(data, v.limits.MaxDepth).Value; qti.IsSupportedVersion(declared) {
+		info.version = declared
+	}
+	info.resources = manifestResources(ctx, data, names, v.limits.MaxDepth)
 	return info
 }
 
@@ -256,7 +307,7 @@ func readEntry(e ArchiveEntry, maxSize int64) ([]byte, error) {
 // document itself is checked as a QTI fragment that is included there;
 // without, it is not checked as a fragment yet.
 func (v *Validator) validateEntry(ctx context.Context, e ArchiveEntry, maxSize int64, budget *int64,
-	req qti.VersionRequest, kind qti.ResourceKind, places *fragmentPlaces,
+	req qti.VersionRequest, kind qti.ResourceKind, places *fragmentPlaces, kept *packageMemory,
 ) (qti.FileResult, qti.Outcome, *qti.PackageDocument) {
 	name := e.Name()
 	out := qti.FileResult{File: name}
@@ -314,11 +365,11 @@ func (v *Validator) validateEntry(ctx context.Context, e ArchiveEntry, maxSize i
 		case name == qti.ManifestName:
 			res = v.requireManifest(src.data, res)
 		case places != nil && unsupportedDocument(res):
-			res = v.validateFragment(ctx, src.data, req, limits, places.included)
+			res = v.validateFragment(ctx, src, req, limits, places.included)
 		}
 	}
 	*budget -= counted.n
-	doc := v.documentReferences(src.data, res)
+	doc := v.documentReferences(ctx, src.data, res, kept.sink(name, limits.MaxErrors))
 	if doc != nil && name == qti.ManifestName && unsupportedDocument(res) {
 		doc.Refs = qti.DocumentReferences{} // not a manifest: what it refers to instead is not the package's
 	}
@@ -354,19 +405,36 @@ func (v *Validator) validateEntry(ctx context.Context, e ArchiveEntry, maxSize i
 // When reading failed before its type was known (too large, not
 // well-formed, not UTF-8, a DOCTYPE), it returns nil: the file is
 // unreadable, and references to it are not checked for their type.
-func (v *Validator) documentReferences(data []byte, res qti.DocumentResult) *qti.PackageDocument {
+func (v *Validator) documentReferences(ctx context.Context, data []byte, res qti.DocumentResult, sink *qti.ReferenceSink) *qti.PackageDocument {
 	if v.references == nil || data == nil || res.Schema == "" && !unsupportedDocument(res) {
 		return nil
 	}
 	doc := &qti.PackageDocument{Schema: res.Schema}
-	if res.Outcome == qti.OutcomeMalformed {
+	if res.Outcome == qti.OutcomeMalformed || xmldoc.CheckLimits(data, v.limits.MaxDepth) != nil {
 		return doc
 	}
-	refs, err := v.references.ReadReferences(data)
-	if err == nil {
-		doc.Refs = refs
+	if err := v.references.ReadReferences(ctx, data, sink); err == nil {
+		doc.Refs = sink.Refs
 	}
 	return doc
+}
+
+// checkReferences checks the references between the files of a package. When
+// they take more memory than a package may keep, or time runs out, the check
+// is not made or not finished, which a finding of the package says.
+func (v *Validator) checkReferences(ctx context.Context, res *qti.PackageResult, contents qti.PackageContents, kept *packageMemory) {
+	if kept.referencesFull() {
+		res.Fail(qti.OutcomeInvalid, qti.Finding{Code: qti.CodeTooLarge, Message: fmt.Sprintf(
+			"the references between the files of the package were not checked: the documents have more of them than fit in the %s a package may keep of them", mebibytes(kept.half))})
+		return
+	}
+	findings, err := qti.CheckReferences(ctx, contents, v.limits.MaxErrors)
+	kept.addReferenceFindings(res, findings)
+	alreadySaid := slices.ContainsFunc(res.Errors, func(f qti.Finding) bool { return f.Code == qti.CodeTooComplex })
+	if stop, stopped := stopFinding(err); stopped && !alreadySaid {
+		stop.Message += "; the references between the files of the package were not all checked"
+		res.Fail(qti.OutcomeTooComplex, stop)
+	}
 }
 
 // applyReferenceFindings adds the findings of the reference checks to the

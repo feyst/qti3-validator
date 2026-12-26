@@ -39,6 +39,16 @@ func ref(kind RefKind, href string) Reference {
 	return Reference{Kind: kind, Href: href, Element: "e", Line: 3}
 }
 
+// checkAll checks the references of a package without a limit.
+func checkAll(t *testing.T, p PackageContents) []ReferenceFinding {
+	t.Helper()
+	findings, err := CheckReferences(t.Context(), p, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return findings
+}
+
 func checks(findings []ReferenceFinding) []string {
 	var out []string
 	for _, f := range findings {
@@ -83,7 +93,7 @@ func TestCheckReferences(t *testing.T) {
 			"stimuli/s.xml": {Schema: "qti-assessment-stimulus"},
 		},
 	}
-	got := checks(CheckReferences(p))
+	got := checks(checkAll(t, p))
 	want := []string{
 		"imsmanifest.xml manifest-file-exists",
 		"items/a.xml asset-exists",                     // img/y.png
@@ -138,7 +148,7 @@ func TestCheckVariablesPerTest(t *testing.T) {
 		},
 	}
 	var got []string
-	for _, f := range CheckReferences(p) {
+	for _, f := range checkAll(t, p) {
 		if f.Rule == CheckTestItemVariable {
 			got = append(got, f.File+": "+f.Message)
 		}
@@ -206,7 +216,7 @@ func TestItemRefIdentifierUniqueAcrossDocuments(t *testing.T) {
 		},
 	}
 	var got []string
-	for _, f := range CheckReferences(p) {
+	for _, f := range checkAll(t, p) {
 		if f.Warning {
 			t.Errorf("warning: %+v", f)
 		}
@@ -242,7 +252,7 @@ func TestItemRefIdentifierUniqueNotOnSections(t *testing.T) {
 		},
 	}
 	want := []string{"s0.xml " + CheckTestItemVariable, "test.xml " + CheckItemRefUnique}
-	if got := checks(CheckReferences(p)); !slices.Equal(got, want) {
+	if got := checks(checkAll(t, p)); !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
@@ -287,7 +297,7 @@ func TestItemRefIdentifierUniqueSectionIncludedTwice(t *testing.T) {
 				}
 			}
 			var got []string
-			for _, f := range CheckReferences(p) {
+			for _, f := range checkAll(t, p) {
 				if f.Rule != CheckItemRefUnique || f.Warning {
 					t.Errorf("unexpected: %+v", f)
 				}
@@ -351,7 +361,7 @@ func TestSectionRefCycle(t *testing.T) {
 				}
 			}
 			var got []string
-			for _, f := range CheckReferences(p) {
+			for _, f := range checkAll(t, p) {
 				if f.Warning {
 					t.Errorf("warning: %+v", f)
 				}

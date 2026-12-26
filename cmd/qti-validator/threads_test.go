@@ -88,7 +88,7 @@ func TestSizeToContainerLogsBodyMemory(t *testing.T) {
 	if hopts.MaxValidationMemory != 184*mib {
 		t.Fatalf("budget %d MiB", hopts.MaxValidationMemory/mib)
 	}
-	for _, want := range []string{"max_validation_memory=192937984", "for_small_documents=8388608", "most_for_one_document=184549376", "bodies_in_memory=6029312"} {
+	for _, want := range []string{"max_validation_memory=192937984", "for_small_documents=8388608", "most_for_one_document=168820736", "bodies_in_memory=6029312"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("log %q, want %s", buf.String(), want)
 		}

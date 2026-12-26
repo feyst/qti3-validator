@@ -1,5 +1,7 @@
 package qti
 
+import "strings"
+
 // Code identifies the kind of a finding. Codes are part of the API; they are
 // the validator's own and do not expose library codes.
 type Code string
@@ -16,6 +18,7 @@ const (
 	CodeVersionOverridden   Code = "version_overridden"
 	CodeLimitExceeded       Code = "limit_exceeded"   // nested too deep, or another parser limit
 	CodeWarningsOmitted     Code = "warnings_omitted" // the note that warnings were left out; a warning
+	CodeFindingsOmitted     Code = "findings_omitted" // the note that findings of a package were left out; a warning
 	CodeTooLarge            Code = "too_large"
 	CodeTooComplex          Code = "too_complex" // validation stopped before it finished
 	CodeInternal            Code = "internal"
@@ -27,6 +30,22 @@ const (
 	CodeValueType           Code = "value_type"  // a value or expression of the wrong type
 	CodeNotChecked          Code = "not_checked" // content the validator could not check; a warning
 )
+
+// maxMessageBytes is about the longest message of a finding.
+const maxMessageBytes = 4 << 10
+
+// CutMessage cuts a message that quotes a very long value of a document, so
+// that findings stay small whatever the document holds. The result does not
+// keep the memory of the whole message.
+func CutMessage(s string) string { return CutText(s, maxMessageBytes) }
+
+// CutText cuts a text to about n bytes, not in the middle of a character.
+func CutText(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return strings.ToValidUTF8(s[:n], "") + "…"
+}
 
 // Finding is one problem in a document or package.
 type Finding struct {

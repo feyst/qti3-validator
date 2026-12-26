@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"encoding/binary"
 	"io"
+
+	"qti3-validator/internal/app"
 )
 
 // Signatures and fixed sizes of the ZIP records read here, from the ZIP
@@ -20,8 +22,20 @@ const (
 	maxEndSearch = 65 * 1024
 )
 
-// tooManyEntries reports whether the central directory of the ZIP in r has
-// more than maxEntries records, without keeping them in memory.
+// maxHeaderBytes is what the records of a central directory may take on
+// average: the name, extra field and comment of an entry, and the fixed part
+// of its record. archive/zip keeps them all in memory, up to 192 KiB for one
+// entry, where a real one is a few hundred bytes.
+const maxHeaderBytes = 1 << 10
+
+// leastDirectory is the size of a central directory that is always read.
+const leastDirectory = 1 << 20
+
+// checkDirectory refuses an archive whose central directory is too large to
+// read into memory: with more than maxEntries records (ErrTooManyEntries), or
+// with records that take more than maxHeaderBytes on average for that many
+// (ErrDirectoryTooLarge), but never for less than leastDirectory. It keeps
+// none of them in memory itself.
 //
 // archive/zip trusts neither the count nor the size the end of central
 // directory record declares: it reads records from the start of the
@@ -29,13 +43,13 @@ const (
 // bits of the count. So after the declared count, the records are counted
 // the way archive/zip will read them, from where it will start, stopping
 // past maxEntries. A damaged archive is left to archive/zip to refuse.
-func tooManyEntries(r io.ReaderAt, size int64, maxEntries int) bool {
+func checkDirectory(r io.ReaderAt, size int64, maxEntries int) error {
 	end, ok := readEnd(r, size)
 	if !ok {
-		return false
+		return nil
 	}
 	if maxEntries < 0 || end.records > uint64(maxEntries) {
-		return true
+		return app.ErrTooManyEntries
 	}
 	// archive/zip starts where the directory ends minus its size; if that
 	// leaves room for a prefix, as in a self-extracting archive, it may start
@@ -43,18 +57,21 @@ func tooManyEntries(r io.ReaderAt, size int64, maxEntries int) bool {
 	dirSize, dirOffset := int64(end.dirSize), int64(end.dirOffset) //nolint:gosec // readEnd checked that they fit
 	start := end.offset - dirSize
 	if start < 0 || start >= size {
-		return false
+		return nil
 	}
 	starts := []int64{start}
 	if start > dirOffset {
 		starts = append(starts, dirOffset)
 	}
 	for _, s := range starts {
-		if countHeaders(r, size, s, maxEntries) > maxEntries {
-			return true
+		switch n, length := countHeaders(r, size, s, maxEntries); {
+		case n > maxEntries:
+			return app.ErrTooManyEntries
+		case length > max(int64(maxEntries)*maxHeaderBytes, leastDirectory):
+			return app.ErrDirectoryTooLarge
 		}
 	}
-	return false
+	return nil
 }
 
 // directoryEnd is what the end of central directory records declare.
@@ -145,21 +162,22 @@ func readEnd64(r io.ReaderAt, end *directoryEnd) bool {
 }
 
 // countHeaders counts the consecutive central directory file headers from
-// start, up to maxEntries+1.
-func countHeaders(r io.ReaderAt, size, start int64, maxEntries int) int {
+// start, up to maxEntries+1, and the bytes they take.
+func countHeaders(r io.ReaderAt, size, start int64, maxEntries int) (n int, length int64) {
 	le := binary.LittleEndian
 	br := bufio.NewReader(io.NewSectionReader(r, start, size-start))
 	var h [headerLen]byte
-	n := 0
 	for n <= maxEntries {
 		if _, err := io.ReadFull(br, h[:]); err != nil || le.Uint32(h[:]) != headerSig {
 			break
 		}
 		// The name, extra field and comment follow.
-		if _, err := br.Discard(int(le.Uint16(h[28:])) + int(le.Uint16(h[30:])) + int(le.Uint16(h[32:]))); err != nil {
+		more, err := br.Discard(int(le.Uint16(h[28:])) + int(le.Uint16(h[30:])) + int(le.Uint16(h[32:])))
+		if err != nil {
 			break
 		}
 		n++
+		length += int64(headerLen + more)
 	}
-	return n
+	return n, length
 }

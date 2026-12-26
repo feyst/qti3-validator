@@ -24,7 +24,7 @@ func TestMemSem(t *testing.T) {
 	if newMemSem(0, 2) != nil {
 		t.Fatal("no budget, no semaphore")
 	}
-	m := newMemSem(108*mib, 2) // 8 MiB for small reservations, 100 MiB for the rest
+	m := newMemSem(117*mib, 2) // 8 MiB for small reservations, 9 MiB for what packages keep, 100 MiB for the rest
 	if m.small != 8*mib || m.large != 100*mib {
 		t.Fatalf("small %d MiB, large %d MiB", m.small/mib, m.large/mib)
 	}
@@ -61,7 +61,7 @@ func TestMemSem(t *testing.T) {
 // documents that fit cannot keep one that needs most of the budget out for
 // ever, nor can those each other.
 func TestMemSemUrgent(t *testing.T) {
-	m := newMemSem(108*mib, 2)
+	m := newMemSem(117*mib, 2)
 	var running, a, b, c, newcomer reservation
 	m.resize(&running, 50*mib)
 	first, second, late := m.enqueue(), m.enqueue(), m.enqueue()
@@ -101,7 +101,7 @@ func TestMemSemUrgent(t *testing.T) {
 // urgent or not, does not keep typical items out. And they take nothing of
 // the rest: however many there are, the large one that waits gets its room.
 func TestMemSemSmallShare(t *testing.T) {
-	m := newMemSem(108*mib, 2)
+	m := newMemSem(117*mib, 2)
 	var running, big reservation
 	m.resize(&running, 50*mib)
 	id := m.enqueue()
@@ -128,7 +128,7 @@ func TestMemSemSmallShare(t *testing.T) {
 	if ok, _ := m.admit(id, &big, 100*mib); !ok {
 		t.Fatal("the urgent waiter gets the whole large part, small ones or not")
 	}
-	if m.usedLarge+m.usedSmall > 108*mib || m.usedSmall != 15*mib/2 {
+	if m.usedLarge+m.usedSmall > 117*mib || m.usedSmall != 15*mib/2 {
 		t.Fatalf("large %d, small %d", m.usedLarge, m.usedSmall)
 	}
 	// A small reservation that grows beyond small moves to the large part,
@@ -234,7 +234,7 @@ func idle(s *Server) bool {
 func TestMemoryBoundSerialisesLargeDocuments(t *testing.T) {
 	v := &reserving{need: 60 * mib, release: make(chan struct{})}
 	srv, s := newFakeServer(t, Options{
-		MaxPackageSize: 1 << 20, MaxDocumentSize: 1 << 20, MaxConcurrent: 2, MaxValidationMemory: 108 * mib,
+		MaxPackageSize: 1 << 20, MaxDocumentSize: 1 << 20, MaxConcurrent: 2, MaxValidationMemory: 117 * mib,
 	}, v)
 	url := srv.URL + "/api/validate"
 	done := postAsync(t, url, largeDoc, 3)
@@ -263,7 +263,7 @@ func TestMemoryBoundSerialisesLargeDocuments(t *testing.T) {
 func TestMemoryBoundAllowsWhatFits(t *testing.T) {
 	v := &reserving{need: 30 * mib, release: make(chan struct{})}
 	srv, _ := newFakeServer(t, Options{
-		MaxPackageSize: 1 << 20, MaxDocumentSize: 1 << 20, MaxConcurrent: 4, MaxValidationMemory: 108 * mib,
+		MaxPackageSize: 1 << 20, MaxDocumentSize: 1 << 20, MaxConcurrent: 4, MaxValidationMemory: 117 * mib,
 	}, v)
 	done := postAsync(t, srv.URL+"/api/validate", largeDoc, 3)
 	waitFor(t, "three running", func() bool { return v.running.Load() == 3 })
@@ -281,7 +281,7 @@ func TestMemoryBoundBusy(t *testing.T) {
 	v := &reserving{need: 60 * mib, release: make(chan struct{})}
 	srv, s := newFakeServer(t, Options{
 		MaxPackageSize: 1 << 20, MaxDocumentSize: 1 << 20, MaxConcurrent: 2, MaxQueue: 1,
-		MaxValidationMemory: 108 * mib, RequestTimeout: time.Second,
+		MaxValidationMemory: 117 * mib, RequestTimeout: time.Second,
 	}, v)
 	url := srv.URL + "/api/validate"
 	first := postAsync(t, url, largeDoc, 1)
@@ -305,7 +305,7 @@ func TestMemoryBoundBusy(t *testing.T) {
 // 413 with what the validator says of it, not 503.
 func TestMemoryBoundExceeded(t *testing.T) {
 	v := &reserving{need: 105 * mib, release: make(chan struct{})}
-	srv, _ := newFakeServer(t, Options{MaxPackageSize: 1 << 20, MaxDocumentSize: 1 << 20, MaxValidationMemory: 108 * mib}, v)
+	srv, _ := newFakeServer(t, Options{MaxPackageSize: 1 << 20, MaxDocumentSize: 1 << 20, MaxValidationMemory: 117 * mib}, v)
 	status, body := post(t, srv.URL+"/api/validate", "application/xml", largeDoc)
 	msg, _ := body["message"].(string)
 	if status != http.StatusRequestEntityTooLarge || firstCode(body) != string(qti.CodeTooLarge) || !strings.Contains(msg, "3.9 million nodes") {
@@ -340,7 +340,7 @@ func TestMemoryBoundByNodes(t *testing.T) {
 	if status != http.StatusRequestEntityTooLarge || firstCode(body) != string(qti.CodeTooLarge) {
 		t.Fatalf("dense document of %d bytes: %d %v", len(dense), status, body)
 	}
-	for _, want := range []string{"thousand nodes", "allows 14 MiB", "MAX_VALIDATION_MEMORY"} {
+	for _, want := range []string{"thousand nodes", "allows 13 MiB", "MAX_VALIDATION_MEMORY"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message %q does not say %q", msg, want)
 		}
@@ -487,7 +487,7 @@ func TestExpressSlotIsNotForPackages(t *testing.T) {
 // when there is none free it waits for one, holding neither. So what runs
 // beside the regular slots takes its memory from the small share only.
 func TestExpressSlotIsLeftByAValidationThatGrowsLarge(t *testing.T) {
-	s := memServer(108*mib, 1, 4)
+	s := memServer(117*mib, 1, 4)
 	ctx := context.Background()
 	slot := s.acquire(ctx, httptest.NewRecorder(), false)
 	h := s.newMemoryHold(slot, false)
@@ -531,7 +531,7 @@ func TestExpressSlotIsLeftByAValidationThatGrowsLarge(t *testing.T) {
 // typical items waiting for memory that long (up to 3.5 s, measured with
 // four clients sending small packages beside four sending large documents).
 func TestSmallShareIsNotHeldWhileWaitingForASlot(t *testing.T) {
-	s := memServer(108*mib, 1, 4)
+	s := memServer(117*mib, 1, 4)
 	if s.mem.small != 4*mib {
 		t.Fatalf("small share %d MiB: this test needs one that holds one 3 MiB reservation", s.mem.small/mib)
 	}
@@ -632,7 +632,7 @@ func memServer(budget int64, concurrent, queue int) *Server {
 // would get 503 for it.
 func TestWaitingPackagesDoNotFillTheQueueOfItems(t *testing.T) {
 	const queue = 2
-	s := memServer(108*mib, 1, queue)
+	s := memServer(117*mib, 1, queue)
 	if s.mem.small != 4*mib {
 		t.Fatalf("small share %d MiB: this test needs one that holds one 3 MiB reservation", s.mem.small/mib)
 	}

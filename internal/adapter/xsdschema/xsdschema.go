@@ -152,7 +152,7 @@ func verdictFor(err error) app.SchemaVerdict {
 			Line:    int(diag.Line()),
 			Column:  int(diag.Column()),
 			Path:    diag.Path(),
-			Message: message,
+			Message: qti.CutMessage(message),
 		})
 		v.Outcome = v.Outcome.Worse(outcome)
 	}
