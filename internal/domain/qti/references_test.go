@@ -1,6 +1,7 @@
 package qti
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -99,6 +100,46 @@ func TestCheckReferences(t *testing.T) {
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Fatalf("got\n%q\nwant\n%q", got, want)
+	}
+}
+
+// A variable mapping and a template default of an item ref name variables of
+// its item, and the test may use the name a variable is mapped to. An
+// adaptive item does not belong in a part with simultaneous submission.
+func TestItemRefsAgainstItems(t *testing.T) {
+	p := PackageContents{
+		Files: []string{"test.xml", "a.xml"},
+		Documents: map[string]PackageDocument{
+			"a.xml": {Schema: "qti-assessment-item", Refs: DocumentReferences{Adaptive: true, Declared: []string{"GRADE", "T"}, Templates: []string{"T"}}},
+			"test.xml": {Schema: "qti-assessment-test", Refs: DocumentReferences{
+				Declared:   []string{"B.OWN"},
+				References: []Reference{ref(RefItem, "a.xml")},
+				ItemRefs: []ItemRef{
+					{
+						Identifier: "A", Href: "a.xml",
+						Mappings: []VariableMapping{{Source: "GRADE", Target: "SCORE"}, {Source: "duration", Target: "TIME"}, {Source: "NONE", Target: "X", Line: 7}},
+						Defaults: []TemplateDefault{{Template: "T"}, {Template: "GRADE", Line: 8}, {Template: "NONE", Line: 9}},
+					},
+					{Identifier: "B", Href: "a.xml", Simultaneous: true, Line: 10},
+					{Identifier: "C", Href: "https://example.org/c.xml", Mappings: []VariableMapping{{Source: "NONE", Target: "X"}}},
+				},
+				VariableRefs: []VariableRef{
+					{Item: "A", Variable: "SCORE"},
+					{Item: "A", Variable: "TIME"},
+					{Item: "A", Variable: "GRADE"},
+					{Item: "B", Variable: "SCORE", Line: 12}, // mapped for A only
+					{Item: "B", Variable: "OWN"},             // an outcome of the test itself
+				},
+			}},
+		},
+	}
+	var got []string
+	for _, f := range CheckReferences(p) {
+		got = append(got, fmt.Sprintf("%s %d", f.Rule, f.Line))
+	}
+	want := []string{"item-ref-variable-declared 7", "item-ref-variable-declared 8", "item-ref-variable-declared 9", "adaptive-item-simultaneous 10", "test-item-variable-declared 12"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 

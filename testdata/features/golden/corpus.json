@@ -312,7 +312,10 @@
     "outcome": "VALID"
   },
   "qtiv3-examples/items/shared-vocabulary/Items/Item_QTI3_WritingPostcard_02/extended_text_qti3.xml": {
-    "outcome": "VALID"
+    "outcome": "WARNING",
+    "codes": [
+      "schematron"
+    ]
   },
   "qtiv3-examples/items/shared-vocabulary/Items/Item_QTI3_WritingPostcard_03/extended_text_qti3.xml": {
     "outcome": "VALID"
@@ -510,7 +513,10 @@
     "outcome": "VALID"
   },
   "qtiv3-examples/packaging/basicFeedbackTest/basicFeedbackTest.zip": {
-    "outcome": "VALID"
+    "outcome": "WARNING",
+    "codes": [
+      "reference"
+    ]
   },
   "qtiv3-examples/packaging/basicFeedbackTest/id-53a79b001624/Example01-modalFeedback.xml": {
     "outcome": "VALID"
@@ -982,7 +988,10 @@
     "outcome": "VALID"
   },
   "qtiv3-examples/packaging/items/choice_ruby.xml": {
-    "outcome": "VALID"
+    "outcome": "WARNING",
+    "codes": [
+      "schematron"
+    ]
   },
   "qtiv3-examples/packaging/items/data-attributes.xml": {
     "outcome": "ERROR",
@@ -1027,7 +1036,10 @@
     "outcome": "VALID"
   },
   "qtiv3-examples/packaging/items/hint.xml": {
-    "outcome": "VALID"
+    "outcome": "WARNING",
+    "codes": [
+      "schematron"
+    ]
   },
   "qtiv3-examples/packaging/items/hotspot.xml": {
     "outcome": "VALID"
@@ -1071,7 +1083,10 @@
     "outcome": "VALID"
   },
   "qtiv3-examples/packaging/items/media_coords.xml": {
-    "outcome": "VALID"
+    "outcome": "WARNING",
+    "codes": [
+      "schematron"
+    ]
   },
   "qtiv3-examples/packaging/items/multi-input.xml": {
     "outcome": "VALID"
@@ -1335,6 +1350,7 @@
   "qtiv3-examples/packaging/test_package_minfiles/test_package_minfiles.zip": {
     "outcome": "ERROR",
     "codes": [
+      "reference",
       "schematron"
     ]
   },

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<qti-assessment-item xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" xmlns:xi="http://www.w3.org/2001/XInclude" identifier="variable-declared-operands-builtin" title="variable-declared-operands-builtin" adaptive="false" time-dependent="false">
+  <qti-outcome-declaration identifier="X" cardinality="single" base-type="float"/>
+  <qti-template-declaration identifier="N" cardinality="single" base-type="integer"/>
+  <qti-item-body>
+<p>x</p>
+  </qti-item-body>
+  <qti-response-processing><qti-set-outcome-value identifier="X"><qti-random-float min=" N " max="duration"/></qti-set-outcome-value><qti-set-outcome-value identifier="X"><qti-random-float min="0" max="NONE"/></qti-set-outcome-value></qti-response-processing>
+</qti-assessment-item>

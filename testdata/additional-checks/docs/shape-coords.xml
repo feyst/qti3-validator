@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<qti-assessment-item xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" xmlns:xi="http://www.w3.org/2001/XInclude" identifier="shape-coords" title="shape-coords" adaptive="false" time-dependent="false">
+  <qti-response-declaration identifier="R" cardinality="multiple" base-type="identifier"/>
+  <qti-response-declaration identifier="P" cardinality="single" base-type="point"><qti-area-mapping><qti-area-map-entry shape="rect" coords="1,1,1" mapped-value="1"/></qti-area-mapping></qti-response-declaration>
+  <qti-outcome-declaration identifier="SCORE" cardinality="single" base-type="float"/>
+  <qti-item-body>
+    <qti-hotspot-interaction response-identifier="R" max-choices="0"><img src="i.png" alt="i"/><qti-hotspot-choice identifier="h0" shape="circle" coords="1,1,1"/><qti-hotspot-choice identifier="h1" shape="circle" coords="1,1,1,1"/><qti-hotspot-choice identifier="h2" shape="rect" coords="0,0,1,1"/><qti-hotspot-choice identifier="h3" shape="rect" coords="0,0,1"/><qti-hotspot-choice identifier="h4" shape="ellipse" coords="1,1,2,2"/><qti-hotspot-choice identifier="h5" shape="ellipse" coords="1,1,2"/><qti-hotspot-choice identifier="h6" shape="poly" coords="0,0,1,1,2,0"/><qti-hotspot-choice identifier="h7" shape="poly" coords="0,0,1,1"/><qti-hotspot-choice identifier="h8" shape="default" coords="0,0,1,1"/></qti-hotspot-interaction>
+    <qti-select-point-interaction response-identifier="P" max-choices="1"><img src="i.png" alt="i"/></qti-select-point-interaction>
+  </qti-item-body>
+  <qti-response-processing><qti-response-condition><qti-response-if><qti-inside shape="circle" coords="1,1,1,1"><qti-variable identifier="P"/></qti-inside><qti-set-outcome-value identifier="SCORE"><qti-base-value base-type="float">1</qti-base-value></qti-set-outcome-value></qti-response-if></qti-response-condition></qti-response-processing>
+</qti-assessment-item>

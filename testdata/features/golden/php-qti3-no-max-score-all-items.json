@@ -23,7 +23,7 @@
       "outcome": "WARNING",
       "totalRun": 40,
       "valid": 13,
-      "warnings": 7
+      "warnings": 8
     },
     "valids": [
       {
@@ -208,6 +208,19 @@
           "resource": "/QUE_2_4.xml"
         },
         "message": "Outcome variable 'FEEDBACK' is declared but not used in response processing.",
+        "title": "Schematron validation"
+      },
+      {
+        "code": "schematron",
+        "detailsMessage": null,
+        "generator": "schematron|qti3-additional-checks.sch#max-choices-cardinality",
+        "location": {
+          "column": 9,
+          "line": 16,
+          "path": "/qti-assessment-item[1]/qti-item-body[1]/qti-select-point-interaction[1]",
+          "resource": "/QUE_3_1.xml"
+        },
+        "message": "qti-select-point-interaction has max-choices 3, but its response variable 'RESPONSE' has cardinality single and holds one choice.",
         "title": "Schematron validation"
       },
       {

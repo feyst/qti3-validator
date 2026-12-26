@@ -1,6 +1,7 @@
 package qtirefs
 
 import (
+	"slices"
 	"testing"
 
 	"qti3-validator/internal/domain/qti"
@@ -111,17 +112,34 @@ func TestReadManifestAndTest(t *testing.T) {
 	}
 
 	test := `<qti-assessment-test xmlns="` + qti.NamespaceASI + `" identifier="t" title="t">
-  <qti-test-part identifier="p" navigation-mode="linear" submission-mode="individual">
+  <qti-test-part identifier="p" navigation-mode="linear" submission-mode="simultaneous">
     <qti-assessment-section identifier="s" title="s" visible="true">
-      <qti-assessment-item-ref identifier="A" href="a.xml"/>
+      <qti-assessment-item-ref identifier="A" href="a.xml">
+        <qti-variable-mapping source-identifier="GRADE" target-identifier="SCORE"/>
+        <qti-template-default template-identifier="T"><qti-base-value base-type="integer">1</qti-base-value></qti-template-default>
+      </qti-assessment-item-ref>
       <qti-assessment-section-ref identifier="S2" href="s2.xml"/>
     </qti-assessment-section>
   </qti-test-part>
-  <qti-outcome-processing><qti-set-outcome-value identifier="T"><qti-variable identifier="A.SCORE"/></qti-set-outcome-value></qti-outcome-processing>
+  <qti-outcome-processing><qti-set-outcome-value identifier="T"><qti-variable identifier="A.SCORE"/><qti-variable identifier="A.2.SCORE"/><qti-variable identifier=" A.b.c "/></qti-set-outcome-value></qti-outcome-processing>
 </qti-assessment-test>`
 	refs, err = Reader{}.ReadReferences([]byte(test))
 	if err != nil || len(refs.ItemRefs) != 1 || refs.ItemRefs[0].Identifier != "A" || len(refs.References) != 2 ||
-		len(refs.VariableRefs) != 1 || refs.VariableRefs[0].Item != "A" || refs.VariableRefs[0].Variable != "SCORE" || refs.VariableRefs[0].Line != 8 {
+		len(refs.VariableRefs) != 3 || refs.VariableRefs[0].Item != "A" || refs.VariableRefs[0].Variable != "SCORE" || refs.VariableRefs[0].Line != 11 {
 		t.Fatalf("test: %+v, %v", refs, err)
+	}
+	if v := refs.VariableRefs; v[1].Variable != "SCORE" || v[2].Variable != "b.c" {
+		t.Fatalf("variables: %+v", v)
+	}
+	a := refs.ItemRefs[0]
+	if !a.Simultaneous || a.Line != 4 || !slices.Equal(a.Mappings, []qti.VariableMapping{{Source: "GRADE", Target: "SCORE", Line: 5, Column: 9}}) ||
+		!slices.Equal(a.Defaults, []qti.TemplateDefault{{Template: "T", Line: 6, Column: 9}}) {
+		t.Fatalf("item ref: %+v", a)
+	}
+
+	item := `<qti-assessment-item xmlns="` + qti.NamespaceASI + `" adaptive="true"><qti-outcome-declaration identifier="O"/><qti-template-declaration identifier="T"/></qti-assessment-item>`
+	refs, err = Reader{}.ReadReferences([]byte(item))
+	if err != nil || !refs.Adaptive || !slices.Equal(refs.Declared, []string{"O", "T"}) || !slices.Equal(refs.Templates, []string{"T"}) {
+		t.Fatalf("item: %+v, %v", refs, err)
 	}
 }

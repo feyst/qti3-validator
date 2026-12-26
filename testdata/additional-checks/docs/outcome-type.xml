@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<qti-assessment-item xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" xmlns:xi="http://www.w3.org/2001/XInclude" identifier="outcome-type" title="outcome-type" adaptive="false" time-dependent="false">
+  <qti-outcome-declaration identifier="SCORE" cardinality="single" base-type="integer"/>
+  <qti-outcome-declaration identifier="MAXSCORE" cardinality="single" base-type="integer"><qti-default-value><qti-value>1</qti-value></qti-default-value></qti-outcome-declaration>
+  <qti-outcome-declaration identifier="PASSED" cardinality="single" base-type="identifier"/>
+  <qti-outcome-declaration identifier="OTHER" cardinality="single" base-type="integer"/>
+  <qti-item-body>
+<p>x</p>
+  </qti-item-body>
+</qti-assessment-item>
