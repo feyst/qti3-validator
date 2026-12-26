@@ -146,9 +146,122 @@ func TestFragmentRoot(t *testing.T) {
 	}
 }
 
+// The parts of catalogs, companion materials, portable custom interactions
+// and adaptive sections, and some others, are each validated inside the
+// element they belong to: valid content passes there, and the errors of
+// invalid content are those of the fragment.
+func TestFragmentParts(t *testing.T) {
+	for _, tc := range []struct{ valid, invalid, message string }{
+		{
+			`<qti-catalog id="c"><qti-card support="spoken"><qti-html-content><p>x</p></qti-html-content></qti-card></qti-catalog>`,
+			`<qti-catalog><qti-card support="spoken"/></qti-catalog>`, `"id"`,
+		},
+		{`<qti-card support="ext:own"><qti-card-entry default="true"/></qti-card>`, `<qti-card support="own"/>`, "support"},
+		{
+			`<qti-card-entry xml:lang="nl"><qti-html-content/><qti-file-href mime-type="audio/mpeg">https://example.org/a.mp3</qti-file-href></qti-card-entry>`,
+			`<qti-card-entry default="perhaps"/>`, "default",
+		},
+		{`<qti-html-content><p id="p">x</p></qti-html-content>`, `<qti-html-content><qti-prompt/></qti-html-content>`, "qti-prompt"},
+		{`<qti-calculator><qti-calculator-type>basic</qti-calculator-type><qti-description>x</qti-description></qti-calculator>`, `<qti-calculator/>`, "incomplete"},
+		{`<qti-calculator-type>graphing</qti-calculator-type>`, `<qti-calculator-type>abacus</qti-calculator-type>`, "abacus"},
+		{`<qti-calculator-info><qti-file-href>https://example.org/c.html</qti-file-href></qti-calculator-info>`, `<qti-calculator-info/>`, "incomplete"},
+		{`<qti-description>x</qti-description>`, `<qti-description><p/></qti-description>`, ""},
+		{
+			`<qti-rule><qti-description>x</qti-description><qti-rule-system-us><qti-minimum-length>12</qti-minimum-length>` +
+				`<qti-major-increment unit="Inch">1</qti-major-increment></qti-rule-system-us></qti-rule>`,
+			`<qti-rule><qti-description>x</qti-description></qti-rule>`, "incomplete",
+		},
+		{
+			`<qti-rule-system-si><qti-minimum-length>12</qti-minimum-length><qti-major-increment unit="Meter">1</qti-major-increment></qti-rule-system-si>`,
+			`<qti-rule-system-si><qti-minimum-length>12</qti-minimum-length><qti-major-increment unit="Inch">1</qti-major-increment></qti-rule-system-si>`, "Inch",
+		},
+		{
+			`<qti-rule-system-us><qti-minimum-length>12</qti-minimum-length><qti-major-increment unit="Mile">1</qti-major-increment></qti-rule-system-us>`,
+			`<qti-rule-system-us><qti-minimum-length>12</qti-minimum-length><qti-major-increment unit="Meter">1</qti-major-increment></qti-rule-system-us>`, "Meter",
+		},
+		{`<qti-minimum-length>12</qti-minimum-length>`, `<qti-minimum-length>long</qti-minimum-length>`, "long"},
+		{
+			`<qti-protractor><qti-description>x</qti-description><qti-increment-si><qti-major-increment unit="Radian">1</qti-major-increment></qti-increment-si></qti-protractor>`,
+			`<qti-protractor><qti-description>x</qti-description><qti-rule-system-si/></qti-protractor>`, "qti-rule-system-si",
+		},
+		{`<qti-increment-si><qti-major-increment unit="Radian">1</qti-major-increment></qti-increment-si>`, `<qti-increment-si/>`, "incomplete"},
+		{
+			`<qti-increment-us><qti-minor-increment unit="Minute">1</qti-minor-increment><qti-major-increment unit="Degree">1</qti-major-increment></qti-increment-us>`,
+			`<qti-increment-us><qti-major-increment unit="Radian">1</qti-major-increment></qti-increment-us>`, "Radian",
+		},
+		{`<qti-digital-material label="x"><qti-file-href>https://example.org/a.pdf</qti-file-href></qti-digital-material>`, `<qti-digital-material mime-type="pdf"><qti-file-href>https://example.org/a.pdf</qti-file-href></qti-digital-material>`, "mime-type"},
+		{`<qti-physical-material>x</qti-physical-material>`, `<qti-physical-material kind="x">x</qti-physical-material>`, "kind"},
+		{`<qti-resource-icon>https://example.org/a.png</qti-resource-icon>`, `<qti-resource-icon size="1">https://example.org/a.png</qti-resource-icon>`, "size"},
+		{`<qti-interaction-markup><div>x</div></qti-interaction-markup>`, `<qti-interaction-markup><qti-prompt/></qti-interaction-markup>`, "qti-prompt"},
+		{`<qti-interaction-modules><qti-interaction-module id="m"/></qti-interaction-modules>`, `<qti-interaction-modules/>`, "incomplete"},
+		{`<qti-interaction-module id="m" primary-path="https://example.org/m.js"/>`, `<qti-interaction-module primary-path="https://example.org/m.js"/>`, `"id"`},
+		{`<qti-template-variable template-identifier="T"/>`, `<qti-template-variable/>`, `"template-identifier"`},
+		// The context declaration is in the item, so its IDREF has no ID here.
+		{`<qti-context-variable identifier="C"/>`, `<qti-context-variable/>`, `"identifier"`},
+		{`<qti-adaptive-engine-ref identifier="e" href="e"/>`, `<qti-adaptive-engine-ref identifier="e"/>`, `"href"`},
+		{`<qti-adaptive-settings-ref identifier="e" href="e"/>`, `<qti-adaptive-settings-ref identifier="e"/>`, `"href"`},
+		{`<qti-usagedata-ref identifier="e" href="e"/>`, `<qti-usagedata-ref identifier="e"/>`, `"href"`},
+		{`<qti-metadata-ref identifier="e" href="e"/>`, `<qti-metadata-ref href="e"/>`, `"identifier"`},
+		{`<param name="a" value="b" valuetype="DATA"/>`, `<param name="a" value="b"/>`, `"valuetype"`},
+		{`<qti-label>x <em>y</em></qti-label>`, `<qti-label><qti-inline-choice identifier="A"/></qti-label>`, "qti-inline-choice"},
+		{
+			`<qti-position-object-interaction response-identifier="R"><img src="https://example.org/a.png" alt=""/></qti-position-object-interaction>`,
+			`<qti-position-object-interaction><img src="https://example.org/a.png" alt=""/></qti-position-object-interaction>`, `"response-identifier"`,
+		},
+	} {
+		root := strings.Trim(strings.FieldsFunc(tc.valid, func(r rune) bool { return r == ' ' || r == '>' })[0], "<")
+		t.Run(root, func(t *testing.T) {
+			inASI := func(fragment string) string { return strings.Replace(fragment, "<"+root, "<"+root+asi, 1) }
+			f, res := fragmentResult(t, inASI(tc.valid))
+			if !f.Valid || !res.Valid || !f.Ran.Schema || len(f.Errors) != 0 || len(f.Warnings) != 0 {
+				t.Errorf("valid content: got %+v", f)
+			}
+			f, _ = fragmentResult(t, inASI(tc.invalid))
+			if f.Valid || len(f.Errors) == 0 {
+				t.Fatalf("invalid content: got %+v", f)
+			}
+			if e := f.Errors[0]; e.Code != qti.CodeValidation || e.Line != 1 || !strings.Contains(e.Message, tc.message) ||
+				!strings.HasPrefix(e.Path+"/", "/"+root+"/") || strings.Contains(e.Message, "validator-context") {
+				t.Errorf("invalid content: got %+v", e)
+			}
+		})
+	}
+}
+
+// The increments of a rule and a protractor take other units in each system,
+// and the file of a card has an attribute that the file of a material has
+// not. Without a document that includes it, such a fragment is valid when it
+// is valid in one of these places.
+func TestFragmentPartsWithSeveralTypes(t *testing.T) {
+	var valid []string
+	for _, unit := range []string{"Kilometer", "Yard", "Radian", "Second"} {
+		for _, name := range []string{"qti-minor-increment", "qti-major-increment"} {
+			valid = append(valid, `<`+name+asi+` unit="`+unit+`">0.5</`+name+`>`)
+		}
+	}
+	valid = append(valid, `<qti-file-href`+asi+`>https://example.org/a.pdf</qti-file-href>`, `<qti-file-href`+asi+` mime-type="audio/mpeg">https://example.org/a.mp3</qti-file-href>`)
+	for _, fragment := range valid {
+		if f, _ := fragmentResult(t, fragment); !f.Valid || !f.Ran.Schema || len(f.Warnings) != 0 {
+			t.Errorf("%s: got %+v", fragment, f)
+		}
+	}
+	for fragment, places := range map[string]string{
+		`<qti-minor-increment` + asi + ` unit="Parsec">1</qti-minor-increment>`:                 "none of the 4 places the validator knows for a qti-minor-increment",
+		`<qti-major-increment` + asi + ` unit="Meter">x</qti-major-increment>`:                  "none of the 4 places the validator knows for a qti-major-increment",
+		`<qti-file-href` + asi + ` type="audio/mpeg">https://example.org/a.mp3</qti-file-href>`: "none of the 3 places the validator knows for a qti-file-href",
+	} {
+		if f, _ := fragmentResult(t, fragment); f.Valid || len(f.Errors) == 0 || !strings.Contains(f.Errors[0].Message, places) {
+			t.Errorf("%s: got %+v", fragment, f)
+		}
+	}
+}
+
 // A root that is valid only in a place the validator does not know is not
 // checked, and the result says so: a warning, and no schema check counted.
+// No QTI version has such a root now, so the validator forgets the places of
+// one here.
 func TestFragmentNotChecked(t *testing.T) {
+	app.ForgetFragmentContexts(t, testValidator(t), "qti-card")
 	f, res := fragmentResult(t, `<qti-card`+asi+`><nonsense/></qti-card>`)
 	if !f.Valid || !res.Valid || !notChecked(f) || f.Ran != (qti.Checks{}) || f.Schema != qti.SchemaFragment || len(f.Errors) != 0 {
 		t.Fatalf("got %+v", f)
@@ -188,6 +301,15 @@ func TestFragmentFindingLocation(t *testing.T) {
 	onRoot, _ := fragmentResult(t, prolog+`<qti-set-outcome-value`+asi+`><qti-null/></qti-set-outcome-value>`)
 	if e := onRoot.Errors[0]; len(onRoot.Errors) != 1 || e.Line != 3 || e.Column != 3 || e.Path != "/qti-set-outcome-value" {
 		t.Errorf("on the root: %+v", onRoot.Errors)
+	}
+}
+
+// The message of a duplicate ID names the place of the first one as it is in
+// the fragment, without the elements put around it.
+func TestFragmentDuplicateID(t *testing.T) {
+	f, _ := fragmentResult(t, `<qti-card`+asi+` support="braille"><qti-html-content><p id="a"/><p id="a"/></qti-html-content></qti-card>`)
+	if len(f.Errors) != 1 || !strings.Contains(f.Errors[0].Message, "first seen at /qti-card/qti-html-content/p") {
+		t.Errorf("got %+v", f.Errors)
 	}
 }
 
@@ -253,10 +375,8 @@ func TestFragmentUnresolvedIDRefsLeaveRoomForErrors(t *testing.T) {
 	}
 }
 
-// Every element the schema declares is either validated as the root of a
-// fragment or reported as not checked; none passes silently. The elements
-// that are not checked are parts of catalogs, of companion materials and
-// of portable custom interactions, and a few others.
+// Every element the schema declares is validated as the root of a fragment;
+// none passes without a check.
 func TestFragmentEveryElement(t *testing.T) {
 	for _, version := range qti.Versions() {
 		elements, err := xsdschema.DeclaredElements(xsdschema.Resolver{Store: schemastore.Embedded()}, version.ASI)
@@ -267,43 +387,26 @@ func TestFragmentEveryElement(t *testing.T) {
 			elements.Global["qti-response-condition"] || elements.Declares("qti-bogus-element") {
 			t.Fatalf("%s: elements %+v", version.Name, elements)
 		}
-		var unchecked, severalPlaces []string
+		var severalPlaces []string
 		for name := range elements.Local {
 			// Included by an item, and as a fragment resource that no
-			// document includes: checked, or not, either way.
-			var results []qti.FileResult
+			// document includes: checked either way.
 			for _, files := range [][]entry{{includeFragment(t, "frag.xml")}, nil} {
 				files = append(files, entry{"items/frag.xml", `<` + name + asi + `><nonsense/></` + name + `>`})
 				res := validatePackageWith(t, makeZip(t, withResources(t, fragmentResource, files...)...), version.Name)
-				results = append(results, fileResult(t, res, "items/frag.xml"))
-			}
-			for _, f := range results {
-				switch {
-				case notChecked(f) && f.Valid && f.Ran == (qti.Checks{}):
-				case !f.Valid && f.Ran.Schema && len(f.Errors) > 0:
-				default:
+				if f := fileResult(t, res, "items/frag.xml"); f.Valid || !f.Ran.Schema || len(f.Errors) == 0 || notChecked(f) {
 					t.Errorf("%s: %s passed without a check: %+v", version.Name, name, f)
 				}
-			}
-			if notChecked(results[0]) != notChecked(results[1]) {
-				t.Errorf("%s: %s is checked in one package and not in the other: %+v", version.Name, name, results)
-			}
-			if notChecked(results[0]) {
-				unchecked = append(unchecked, name)
 			}
 			places := app.FragmentContextPaths(testValidator(t), version.Name, name)
 			if len(places) > 1 {
 				severalPlaces = append(severalPlaces, name)
 			}
 			// A root that is another type in another element has a place
-			// for each of its types, or is not checked at all.
-			if want, ok := manyTypedRoots[name]; elements.ManyTyped[name] != ok && !notChecked(results[0]) || ok && !slices.Equal(places, want) {
+			// for each of its types.
+			if want, ok := manyTypedRoots[name]; elements.ManyTyped[name] != ok || ok && !slices.Equal(places, want) {
 				t.Errorf("%s: %s is validated in\n%q\nwant\n%q", version.Name, name, places, want)
 			}
-		}
-		sort.Strings(unchecked)
-		if got := strings.Join(unchecked, " "); got != uncheckedRoots {
-			t.Errorf("%s: not checked:\n%s\nwant:\n%s", version.Name, got, uncheckedRoots)
 		}
 		var manyTyped []string
 		for name := range elements.ManyTyped {
@@ -315,16 +418,17 @@ func TestFragmentEveryElement(t *testing.T) {
 			t.Errorf("%s: declared with more than one type: %s", version.Name, got)
 		}
 		// docs/report.md says how many roots may stand in several places.
-		if len(severalPlaces) != 42 {
+		if len(severalPlaces) != 47 {
 			sort.Strings(severalPlaces)
 			t.Errorf("%s: %d roots are validated in more than one place: %s", version.Name, len(severalPlaces), strings.Join(severalPlaces, " "))
 		}
 	}
 }
 
-// manyTypedRoots are the roots the schema declares with more than one type,
-// and that are checked: the elements each is validated in, one for each of
-// its types, and for a qti-rubric-block of a test the three that have it.
+// manyTypedRoots are the roots the schema declares with more than one type:
+// the elements each is validated in, one for each of its types, and more
+// where several elements have the same one, as the three of a test have for
+// their qti-rubric-block.
 var manyTypedRoots = map[string][]string{
 	"qti-rubric-block": {
 		"/qti-assessment-item/qti-item-body", "/qti-assessment-section", "/qti-assessment-test", "/qti-assessment-test/qti-test-part",
@@ -351,15 +455,24 @@ var manyTypedRoots = map[string][]string{
 		"/qti-assessment-item/qti-item-body/qti-rubric-block/qti-content-body",
 		"/qti-assessment-item/qti-item-body/qti-template-block/qti-content-body",
 	},
+	"qti-file-href": {
+		"/qti-assessment-item/qti-catalog-info/qti-catalog/qti-card",
+		"/qti-assessment-item/qti-catalog-info/qti-catalog/qti-card/qti-card-entry",
+		"/qti-assessment-item/qti-companion-materials-info/qti-digital-material",
+	},
+	"qti-minor-increment": {
+		"/qti-assessment-item/qti-companion-materials-info/qti-rule/qti-rule-system-si",
+		"/qti-assessment-item/qti-companion-materials-info/qti-rule/qti-rule-system-us",
+		"/qti-assessment-item/qti-companion-materials-info/qti-protractor/qti-increment-si",
+		"/qti-assessment-item/qti-companion-materials-info/qti-protractor/qti-increment-us",
+	},
+	"qti-major-increment": {
+		"/qti-assessment-item/qti-companion-materials-info/qti-rule/qti-rule-system-si",
+		"/qti-assessment-item/qti-companion-materials-info/qti-rule/qti-rule-system-us",
+		"/qti-assessment-item/qti-companion-materials-info/qti-protractor/qti-increment-si",
+		"/qti-assessment-item/qti-companion-materials-info/qti-protractor/qti-increment-us",
+	},
 }
-
-const uncheckedRoots = "param qti-adaptive-engine-ref qti-adaptive-settings-ref qti-calculator qti-calculator-info " +
-	"qti-calculator-type qti-card qti-card-entry qti-catalog qti-context-variable qti-description " +
-	"qti-digital-material qti-file-href qti-html-content qti-increment-si qti-increment-us " +
-	"qti-interaction-markup qti-interaction-module qti-interaction-modules qti-label qti-major-increment " +
-	"qti-metadata-ref qti-minimum-length qti-minor-increment qti-physical-material " +
-	"qti-position-object-interaction qti-protractor qti-resource-icon qti-rule qti-rule-system-si " +
-	"qti-rule-system-us qti-template-variable qti-usagedata-ref"
 
 const sharedDiv = `<div` + asi + `><p>Shared text</p></div>`
 
