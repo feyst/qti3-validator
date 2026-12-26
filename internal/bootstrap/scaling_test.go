@@ -57,7 +57,8 @@ type scalingCase struct {
 	// it must give.
 	want string
 	// most is the largest n the input can have, as for the files of a
-	// package; zero sets none.
+	// package, also when it is measured at four times the smaller size; zero
+	// sets none.
 	most int
 }
 
@@ -401,6 +402,18 @@ func scalingCases() []scalingCase {
 		{name: "rules/correct-response-possible/warnings", want: string(qti.CodeSchematron), doc: func(n int) string {
 			return item(rep(n, each(`<qti-response-declaration identifier="R%d" cardinality="multiple" base-type="identifier"><qti-correct-response><qti-value>a</qti-value><qti-value>b</qti-value></qti-correct-response></qti-response-declaration>`)),
 				rep(n, each(`<qti-choice-interaction response-identifier="R%d" max-choices="1"><qti-simple-choice identifier="a">a</qti-simple-choice><qti-simple-choice identifier="b">b</qti-simple-choice></qti-choice-interaction>`)), "")
+		}},
+		{name: "rules/correct-response-possible/order all", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return item(rep(n, each(`<qti-response-declaration identifier="R%d" cardinality="ordered" base-type="identifier"><qti-correct-response><qti-value>a</qti-value></qti-correct-response></qti-response-declaration>`)),
+				rep(n, each(`<qti-order-interaction response-identifier="R%d"><qti-simple-choice identifier="a">a</qti-simple-choice><qti-simple-choice identifier="b">b</qti-simple-choice></qti-order-interaction>`)), "")
+		}},
+		{name: "rules/test-expression-scope/violations", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return item(`<qti-outcome-declaration identifier="N" cardinality="single" base-type="integer"/>`, `<p>x</p>`,
+				`<qti-response-processing>`+rep(n, each(`<qti-set-outcome-value identifier="N"><qti-number-correct/></qti-set-outcome-value>`))+`</qti-response-processing>`)
+		}},
+		{name: "rules/navigation-rule-ignored/warnings", want: string(qti.CodeSchematron), doc: func(n int) string {
+			doc := test("", rep(n, each(`<qti-assessment-item-ref identifier="I%d" href="i.xml"><qti-pre-condition><qti-base-value base-type="boolean">true</qti-base-value></qti-pre-condition></qti-assessment-item-ref>`)), "")
+			return strings.Replace(doc, `navigation-mode="linear"`, `navigation-mode="nonlinear"`, 1)
 		}},
 		{name: "rules/correct-response-possible/sliders", want: string(qti.CodeSchematron), doc: func(n int) string {
 			return item(rep(n, each(`<qti-response-declaration identifier="R%d" cardinality="single" base-type="integer"><qti-correct-response><qti-value>9</qti-value></qti-correct-response></qti-response-declaration>`)),
@@ -867,7 +880,7 @@ func TestValidationScalesLinearly(t *testing.T) {
 		n = max(n/shrink, 8)
 		// Grow the input until the smaller size stands out from the noise.
 		small := measure(n, runs)
-		for small.cpu < timeFloor && n < tc.maxN()/2 && small.bytes < 1<<20 { // four times a megabyte is well within the limits on size
+		for small.cpu < timeFloor && 8*n <= tc.maxN() && small.bytes < 1<<20 { // four times a megabyte is well within the limits on size
 			n *= 2
 			small = measure(n, runs)
 		}

@@ -595,7 +595,7 @@
 
   <!--
     "Each response variable declared may be bound to one and only one
-    interaction." With two, the answer to the one replaces the answer to
+    interaction" (5.115). With two, the answer to the one replaces the answer to
     the other.
   -->
   <sch:pattern id="response-bound-once">
@@ -620,8 +620,9 @@
     contain any interactions"; a template block "must not contain any
     interactions, either directly or indirectly"; rubric blocks "must not
     contain interactions"; test feedback "must not contain an interaction
-    object, either directly or indirectly". The XSD forbids most of them as
-    a direct child, but not deeper, such as in a div.
+    object, either directly or indirectly" (5.49, 5.93, 5.145, 5.120, 5.157).
+    The XSD forbids most of them as a direct child, but not deeper, such as
+    in a div.
   -->
   <sch:pattern id="interaction-placement">
     <sch:rule context="qti:qti-modal-feedback//qti:*[@response-identifier] | qti:qti-test-feedback//qti:*[@response-identifier] | qti:qti-rubric-block//qti:*[@response-identifier]
@@ -641,7 +642,7 @@
   <!--
     qti-lookup-outcome-value "sets the value of an outcome variable to the
     value obtained by looking up the value of the associated expression in
-    the lookupTable associated with the outcome's declaration".
+    the lookupTable associated with the outcome's declaration" (5.87).
   -->
   <sch:pattern id="lookup-table-declared">
     <sch:rule context="qti:qti-lookup-outcome-value">
@@ -665,9 +666,11 @@
   </sch:pattern>
 
   <!--
-    An interaction that lets the candidate choose more than once needs a
-    response that holds more than one value. Only a maximum that is written
-    is checked, not the default.
+    "If max-choices is greater than 1 (or 0) then the interaction must be
+    bound to a response with multiple cardinality" (5.30.2 and the other
+    interactions), and the same for max-associations. A warning, as the
+    interaction works for one choice. Only a maximum that is written is
+    checked, not the default.
   -->
   <sch:pattern id="max-choices-cardinality">
     <sch:rule context="qti:qti-choice-interaction[@max-choices] | qti:qti-hottext-interaction[@max-choices] | qti:qti-hotspot-interaction[@max-choices]
@@ -704,6 +707,20 @@
         The correct response of '<sch:value-of select="@response-identifier"/>' has <sch:value-of select="$values"/> values, but <sch:name/> requires at least <sch:value-of select="$min"/>.
       </sch:assert>
     </sch:rule>
+    <!--
+      An order interaction without min-choices: "all of the choices must be
+      ordered and max-choices is ignored" (5.97.2, 5.61.1). With a
+      max-choices alone the author asks for a subset all the same, so that
+      is not checked. Nor are choices that a template variable may hide.
+    -->
+    <sch:rule context="qti:qti-order-interaction[not(@min-choices)] | qti:qti-graphic-order-interaction[not(@min-choices)]">
+      <sch:let name="decl" value="//qti:qti-response-declaration[@identifier = current()/@response-identifier]"/>
+      <sch:let name="values" value="count($decl/qti:qti-correct-response/qti:qti-value[normalize-space(.)])"/>
+      <sch:let name="choices" value="qti:qti-simple-choice | qti:qti-hotspot-choice"/>
+      <sch:assert role="warning" test="@max-choices or $values = 0 or $values = count($choices) or $choices/@template-identifier or .//xi:include">
+        The correct response of '<sch:value-of select="@response-identifier"/>' has <sch:value-of select="$values"/> values, but <sch:name/> has <sch:value-of select="count($choices)"/> choices, which must all be ordered.
+      </sch:assert>
+    </sch:rule>
     <sch:rule context="qti:qti-choice-interaction | qti:qti-order-interaction | qti:qti-hottext-interaction | qti:qti-hotspot-interaction
                        | qti:qti-graphic-order-interaction | qti:qti-select-point-interaction | qti:qti-position-object-interaction">
       <sch:let name="max" value="number(@max-choices)"/>
@@ -719,14 +736,17 @@
     <sch:rule context="qti:qti-slider-interaction">
       <sch:let name="decl" value="//qti:qti-response-declaration[@identifier = current()/@response-identifier]"/>
       <sch:let name="correct" value="$decl/qti:qti-correct-response/qti:qti-value"/>
-      <sch:assert role="warning" test="not($correct &lt; @lower-bound) and not($correct > @upper-bound)">
+      <!-- For an integer the bounds are rounded outwards (5.134.1, 5.134.2). -->
+      <sch:assert role="warning" test="not($correct &lt; floor(@lower-bound)) and not($correct > ceiling(@upper-bound))
+                                       and ($decl/@base-type = 'integer' or not($correct &lt; @lower-bound or $correct > @upper-bound))">
         The correct response of '<sch:value-of select="@response-identifier"/>' is <sch:value-of select="normalize-space($correct[1])"/>, which is outside the bounds of the slider, <sch:value-of select="@lower-bound"/> to <sch:value-of select="@upper-bound"/>.
       </sch:assert>
     </sch:rule>
   </sch:pattern>
 
   <!--
-    A directedPair goes from the source to the destination: in a match
+    The two identifiers of a directedPair "correspond to the source and
+    destination objects" (8.13): in a match
     interaction from a choice of the first set to one of the second, in a
     gap match interaction from the gap choice to the gap. The other way
     around the pair is never the candidate's. choice-value-exists reports
@@ -806,19 +826,20 @@
   </sch:pattern>
 
   <!--
-    A section cannot select more children than it has, unless it selects
-    with replacement, nor fewer than the children that are required. "A
-    sub-section is always treated as a single block for selection". Not
-    checked with XInclude, which may bring in more children.
+    "The number of children to select may exceed the number of child
+    elements defined only if with-replacement is true" (5.129.1); "It is an
+    error if a section contains a selection rule that selects fewer child
+    elements than the number of required elements it contains" (4.2.2).
+    "Sub-sections always count as 1". XInclude may bring in more children.
   -->
   <sch:pattern id="selection-possible">
     <sch:rule context="qti:qti-assessment-section/qti:qti-selection">
       <sch:let name="children" value="../qti:qti-assessment-item-ref | ../qti:qti-assessment-section | ../qti:qti-assessment-section-ref"/>
       <sch:let name="required" value="count($children[@required = 'true' or @required = '1'])"/>
-      <sch:assert role="warning" test="not(@select > count($children)) or @with-replacement = 'true' or @with-replacement = '1' or ../xi:include">
+      <sch:assert test="not(@select > count($children)) or @with-replacement = 'true' or @with-replacement = '1' or ../xi:include">
         qti-selection selects <sch:value-of select="@select"/> of the children of section '<sch:value-of select="../@identifier"/>', which has only <sch:value-of select="count($children)"/>.
       </sch:assert>
-      <sch:assert role="warning" test="not(@select &lt; $required)">
+      <sch:assert test="not(@select &lt; $required)">
         qti-selection selects <sch:value-of select="@select"/> of the children of section '<sch:value-of select="../@identifier"/>', but <sch:value-of select="$required"/> of them are required.
       </sch:assert>
     </sch:rule>
@@ -826,8 +847,8 @@
 
   <!--
     The names the specification reserves a meaning for: "SCORE needs to be a
-    float", "MAXSCORE needs to be a float", "PASSED needs to be a boolean".
-    A warning, as an item works with an integer score too.
+    float", "MAXSCORE needs to be a float", "PASSED needs to be a boolean"
+    (4.5). A warning, as an item works with an integer score too.
   -->
   <sch:pattern id="outcome-type">
     <sch:rule context="qti:qti-assessment-item/qti:qti-outcome-declaration[@identifier = 'SCORE' or @identifier = 'MAXSCORE']">
@@ -843,9 +864,9 @@
   </sch:pattern>
 
   <!--
-    Practical: a shape needs the coordinates of that shape: a circle three
-    numbers, a rectangle or an ellipse four, a polygon an even number, of
-    three points or more. The XSD allows any of these for every shape. The
+    "The interpretation of each length value is dependent on the value of
+    the associated shape" (7.9): a circle has three numbers, a rectangle or
+    an ellipse four, a polygon an even number, of three points or more. The XSD allows any of these for every shape. The
     coordinates of the default shape, the whole image, mean nothing.
   -->
   <sch:pattern id="shape-coords">
@@ -864,8 +885,9 @@
   </sch:pattern>
 
   <!--
-    Practical: an adaptive item ends when its response processing sets
-    completionStatus to completed. Not checked with a template or an
+    "Adaptive Items must maintain a suitable value and should set
+    completionStatus to "completed" to indicate when the cycle of
+    interaction, response processing and feedback must stop" (2.2.2.3). Not checked with a template or an
     XInclude, where the rule may be in another file.
   -->
   <sch:pattern id="completion-status-set">
@@ -873,6 +895,37 @@
       <sch:assert role="warning" test="qti:qti-response-processing//qti:*[self::qti:qti-set-outcome-value or self::qti:qti-lookup-outcome-value][@identifier = 'completionStatus']
                                        or qti:qti-response-processing/@template or .//xi:include">
         The item is adaptive, but its response processing never sets completionStatus, so the item is never completed.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    The expressions over the items of a test "can only be used in outcomes
+    processing" (6.9.41, 6.9.58 to 6.9.64). 1EdTech's rules report
+    qti-test-variables, qti-outcome-minimum and qti-outcome-maximum in
+    response processing, so those are checked in template processing only.
+  -->
+  <sch:pattern id="test-expression-scope">
+    <sch:rule context="qti:qti-assessment-item//qti:qti-number-correct | qti:qti-assessment-item//qti:qti-number-incorrect
+                       | qti:qti-assessment-item//qti:qti-number-presented | qti:qti-assessment-item//qti:qti-number-responded
+                       | qti:qti-assessment-item//qti:qti-number-selected | qti:qti-template-processing//qti:qti-test-variables
+                       | qti:qti-template-processing//qti:qti-outcome-minimum | qti:qti-template-processing//qti:qti-outcome-maximum">
+      <sch:assert test="false()">
+        <sch:name/> is about the items of a test, so it must not be used in an item.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    "in nonlinear mode, pre-conditions are ignored" (4.2.9, 5.6.8), "in
+    nonlinear mode, branch rules are ignored" (4.2.10, 5.6.9). Those of a
+    test part itself do count.
+  -->
+  <sch:pattern id="navigation-rule-ignored">
+    <sch:rule context="qti:qti-test-part[@navigation-mode = 'nonlinear']//qti:qti-pre-condition[not(parent::qti:qti-test-part)]
+                       | qti:qti-test-part[@navigation-mode = 'nonlinear']//qti:qti-branch-rule[not(parent::qti:qti-test-part)]">
+      <sch:assert role="warning" test="false()">
+        <sch:name/> of '<sch:value-of select="../@identifier"/>' is ignored, as its test part has navigation-mode nonlinear.
       </sch:assert>
     </sch:rule>
   </sch:pattern>

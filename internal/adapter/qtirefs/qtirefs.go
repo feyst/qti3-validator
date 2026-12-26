@@ -64,14 +64,17 @@ func (Reader) ReadReferences(data []byte) (qti.DocumentReferences, error) {
 
 // reader collects the references of one document.
 type reader struct {
-	refs     qti.DocumentReferences
-	root     xml.Name
-	open     []string      // the elements around the current one, as Reference.Within names them
-	bases    qti.BaseStack // xml:base of the enclosing manifest elements
-	inCard   bool          // inside qti-file-href, whose text is the reference
-	cardLine int
-	cardCol  int
-	cardText strings.Builder
+	refs  qti.DocumentReferences
+	root  xml.Name
+	open  []string      // the elements around the current one, as Reference.Within names them
+	bases qti.BaseStack // xml:base of the enclosing manifest elements
+	// simultaneous is whether the current test part has submission-mode
+	// simultaneous.
+	simultaneous bool
+	inCard       bool // inside qti-file-href, whose text is the reference
+	cardLine     int
+	cardCol      int
+	cardText     strings.Builder
 }
 
 func (r *reader) start(t xml.StartElement, line, col int) {
@@ -108,7 +111,7 @@ func (r *reader) start(t xml.StartElement, line, col int) {
 			}
 		}
 	case qti.NamespaceASI:
-		readASI(&r.refs, t, r.root, line, col, add)
+		r.readASI(t, line, col, add)
 		if t.Name.Local == "qti-file-href" {
 			r.inCard, r.cardLine, r.cardCol = true, line, col
 			r.cardText.Reset()
@@ -132,11 +135,19 @@ func (r *reader) end(t xml.EndElement) {
 }
 
 // readASI reads the references of an element in the QTI namespace.
-func readASI(refs *qti.DocumentReferences, t xml.StartElement, root xml.Name, line, col int, add func(qti.RefKind, string)) {
+func (r *reader) readASI(t xml.StartElement, line, col int, add func(qti.RefKind, string)) {
+	refs, root := &r.refs, r.root
 	switch name := t.Name.Local; name {
 	case "qti-assessment-item-ref":
 		add(qti.RefItem, attr(t, "", "href"))
-		refs.ItemRefs = append(refs.ItemRefs, qti.ItemRef{Identifier: attr(t, "", "identifier"), Href: attr(t, "", "href")})
+		refs.ItemRefs = append(refs.ItemRefs, qti.ItemRef{
+			Identifier: attr(t, "", "identifier"), Href: attr(t, "", "href"), Simultaneous: r.simultaneous, Line: line, Column: col,
+		})
+	case "qti-assessment-item":
+		adaptive := strings.TrimSpace(attr(t, "", "adaptive"))
+		refs.Adaptive = adaptive == "true" || adaptive == "1"
+	case "qti-test-part":
+		r.simultaneous = attr(t, "", "submission-mode") == "simultaneous"
 	case "qti-variable-mapping":
 		if n := len(refs.ItemRefs); n > 0 { // a child of the last item ref
 			refs.ItemRefs[n-1].Mappings = append(refs.ItemRefs[n-1].Mappings, qti.VariableMapping{
@@ -180,6 +191,7 @@ func readASI(refs *qti.DocumentReferences, t xml.StartElement, root xml.Name, li
 	case "qti-variable":
 		if root.Local == "qti-assessment-test" {
 			if item, variable, ok := strings.Cut(attr(t, "", "identifier"), "."); ok {
+				variable = withoutInstance(variable)
 				refs.VariableRefs = append(refs.VariableRefs, qti.VariableRef{Item: item, Variable: variable, Line: line, Column: col})
 			}
 		}
@@ -188,6 +200,17 @@ func readASI(refs *qti.DocumentReferences, t xml.StartElement, root xml.Name, li
 			add(qti.RefAsset, attr(t, "", a))
 		}
 	}
+}
+
+// withoutInstance returns the variable of "Q01.2.SCORE", the name in a test
+// of a variable of the second instance of item Q01, without the "2.": an
+// item may be selected more than once.
+func withoutInstance(variable string) string {
+	n, rest, ok := strings.Cut(variable, ".")
+	if ok && n != "" && strings.Trim(n, "0123456789") == "" {
+		return rest
+	}
+	return variable
 }
 
 func attr(t xml.StartElement, space, local string) string {

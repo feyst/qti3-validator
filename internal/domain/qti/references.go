@@ -44,8 +44,12 @@ type Reference struct {
 type ItemRef struct {
 	Identifier string
 	Href       string
-	Mappings   []VariableMapping
-	Defaults   []TemplateDefault
+	// Simultaneous is whether the item ref is in a test part with
+	// submission-mode simultaneous, in the document of the test itself.
+	Simultaneous bool
+	Line, Column int
+	Mappings     []VariableMapping
+	Defaults     []TemplateDefault
 }
 
 // VariableMapping is a qti-variable-mapping of an item ref: the test knows
@@ -75,6 +79,7 @@ type DocumentReferences struct {
 	References   []Reference
 	ItemRefs     []ItemRef     // tests and sections
 	VariableRefs []VariableRef // tests
+	Adaptive     bool          // items: whether the item is adaptive
 	Declared     []string      // items: the identifiers of declared variables
 	Templates    []string      // items: those of them that are template variables
 }
@@ -115,6 +120,7 @@ const (
 	CheckCatalogFileExists      = "catalog-file-exists"
 	CheckTestItemVariable       = "test-item-variable-declared"
 	CheckItemRefVariable        = "item-ref-variable-declared"
+	CheckAdaptiveSimultaneous   = "adaptive-item-simultaneous"
 	CheckItemRefUnique          = "item-ref-identifier-unique"
 	CheckSectionRefCycle        = "section-ref-cycle"
 )
@@ -145,7 +151,7 @@ func CheckReferences(p PackageContents) []ReferenceFinding {
 	hasManifest := p.Documents[ManifestName].Schema == SchemaManifest
 	for _, name := range names {
 		c.checkDocument(name, listed)
-		c.checkItemRefVariables(name)
+		c.checkItemRefs(name)
 	}
 	c.checkTests(names)
 	if hasManifest {
@@ -194,18 +200,21 @@ func (c *refChecker) checkDocument(name string, listed map[string]bool) {
 	}
 }
 
-// checkItemRefVariables checks that the variable mappings and template
-// defaults of the item refs in a document name variables of their item. An
-// item ref that does not resolve to an item is reported by checkDocument.
-func (c *refChecker) checkItemRefVariables(name string) {
+// checkItemRefs checks the item refs in a document against their items: that
+// their variable mappings and template defaults name variables of the item,
+// and that an adaptive item is not in a test part where all responses are
+// submitted at the end. An item ref that does not resolve to an item is
+// reported by checkDocument.
+func (c *refChecker) checkItemRefs(name string) {
 	for _, ir := range c.p.Documents[name].Refs.ItemRefs {
-		if len(ir.Mappings) == 0 && len(ir.Defaults) == 0 {
-			continue
-		}
 		target, local, inside := resolve(name, ir.Href)
 		doc := c.p.Documents[target]
 		if !local || !inside || doc.Schema != "qti-assessment-item" {
 			continue
+		}
+		if ir.Simultaneous && doc.Refs.Adaptive {
+			c.add(name, ir.Line, ir.Column, CheckAdaptiveSimultaneous, true,
+				"qti-assessment-item-ref %s refers to %s, which is adaptive, but its test part has submission-mode simultaneous, which allows one attempt.", ir.Identifier, target)
 		}
 		for _, m := range ir.Mappings {
 			if !builtinVariables[m.Source] && !slices.Contains(doc.Refs.Declared, m.Source) {

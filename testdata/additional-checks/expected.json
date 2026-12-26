@@ -55,12 +55,15 @@
  ],
  "correct-response-possible.xml": [
   "[warning] The correct response of 'D1' has 2 values, but qti-match-interaction allows at most 1.",
+  "[warning] The correct response of 'O1' has 2 values, but qti-order-interaction has 3 choices, which must all be ordered.",
+  "[warning] The correct response of 'O5' has 2 values, but qti-order-interaction requires at least 3.",
   "[warning] The correct response of 'R1' has 3 values, but qti-choice-interaction allows at most 2.",
   "[warning] The correct response of 'R3' has 1 values, but qti-choice-interaction requires at least 2.",
   "[warning] The correct response of 'R5' names '', which is not a choice of its interaction.",
   "[warning] The correct response of 'R6' has 3 values, but qti-order-interaction allows at most 2.",
   "[warning] The correct response of 'S1' is 11, which is outside the bounds of the slider, 1 to 10.",
-  "[warning] The correct response of 'S3' is 0.5, which is outside the bounds of the slider, 1 to 10."
+  "[warning] The correct response of 'S3' is 0.5, which is outside the bounds of the slider, 1 to 10.",
+  "[warning] The correct response of 'S6' is 10.7, which is outside the bounds of the slider, 1 to 10.5."
  ],
  "identifier-unique.xml": [
   "Choice identifier 'A' is used by more than one choice in the same interaction.",
@@ -135,6 +138,10 @@
   "qti-order-interaction is bound to response variable 'R2', to which another interaction is bound too.",
   "qti-order-interaction is bound to response variable 'R2', to which another interaction is bound too."
  ],
+ "navigation-rule-ignored.xml": [
+  "[warning] qti-branch-rule of 'FI' is ignored, as its test part has navigation-mode nonlinear.",
+  "[warning] qti-pre-condition of 'FS' is ignored, as its test part has navigation-mode nonlinear."
+ ],
  "outcome-type-valid.xml": [],
  "outcome-type.xml": [
   "[warning] Outcome variable 'MAXSCORE' has base-type integer, but should be a float.",
@@ -191,9 +198,9 @@
   "[warning] qti-variable weights 'I1.SCORE' by 'W9', but the item reference has no qti-weight with that identifier."
  ],
  "selection-possible.xml": [
-  "[warning] qti-selection selects 1 of the children of section 'S4', but 2 of them are required.",
-  "[warning] qti-selection selects 3 of the children of section 'S1', which has only 2.",
-  "[warning] qti-time-limits has min-time 60, which is more than its max-time 30."
+  "[warning] qti-time-limits has min-time 60, which is more than its max-time 30.",
+  "qti-selection selects 1 of the children of section 'S4', but 2 of them are required.",
+  "qti-selection selects 3 of the children of section 'S1', which has only 2."
  ],
  "set-target-declared.xml": [
   "qti-set-correct-response sets 'NO_RESPONSE', which is not a declared response variable.",
@@ -225,6 +232,16 @@
   "Template processing must not use the value of response or outcome variable 'SCORE'.",
   "Template processing must not use the value of response or outcome variable 'numAttempts'.",
   "qti-map-response uses response variable 'RESPONSE', which has no qti-mapping."
+ ],
+ "test-expression-scope.xml": [
+  "qti-number-correct is about the items of a test, so it must not be used in an item.",
+  "qti-number-incorrect is about the items of a test, so it must not be used in an item.",
+  "qti-number-presented is about the items of a test, so it must not be used in an item.",
+  "qti-number-responded is about the items of a test, so it must not be used in an item.",
+  "qti-number-selected is about the items of a test, so it must not be used in an item.",
+  "qti-outcome-maximum is about the items of a test, so it must not be used in an item.",
+  "qti-outcome-maximum refers to 'SCORE', which is not a declared outcome variable.",
+  "qti-test-variables is about the items of a test, so it must not be used in an item."
  ],
  "test-identifier-unique.xml": [
   "Identifier 'I1' is used by more than one test part, section or item reference in the test.",
