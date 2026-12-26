@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<qti-assessment-item xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" xmlns:xi="http://www.w3.org/2001/XInclude" identifier="bounds-ordered" title="bounds-ordered" adaptive="false" time-dependent="false">
+  <qti-response-declaration identifier="R1" cardinality="single" base-type="string"><qti-mapping lower-bound="2" upper-bound="1"><qti-map-entry map-key="a" mapped-value="1"/></qti-mapping></qti-response-declaration>
+  <qti-response-declaration identifier="R2" cardinality="single" base-type="point"><qti-area-mapping lower-bound="0" upper-bound="0"><qti-area-map-entry shape="circle" coords="1,1,1" mapped-value="1"/></qti-area-mapping></qti-response-declaration>
+  <qti-response-declaration identifier="E1" cardinality="multiple" base-type="string"/>
+  <qti-response-declaration identifier="E2" cardinality="multiple" base-type="string"/>
+  <qti-response-declaration identifier="E3" cardinality="multiple" base-type="string"/>
+  <qti-outcome-declaration identifier="SCORE" cardinality="single" base-type="float" normal-minimum="0" normal-maximum="1"/>
+  <qti-outcome-declaration identifier="O" cardinality="single" base-type="float" normal-minimum="2" normal-maximum="1"/>
+  <qti-outcome-declaration identifier="N" cardinality="single" base-type="integer"/>
+  <qti-outcome-declaration identifier="B" cardinality="single" base-type="boolean"/>
+  <qti-item-body>
+    <p><qti-text-entry-interaction response-identifier="R1"/></p>
+    <qti-select-point-interaction response-identifier="R2" max-choices="1"><img src="i.png" alt="i"/></qti-select-point-interaction>
+    <qti-extended-text-interaction response-identifier="E1" min-strings="3" max-strings="2"/>
+    <qti-extended-text-interaction response-identifier="E2" min-strings="3" max-strings="0"/>
+    <qti-extended-text-interaction response-identifier="E3" min-strings="3"/>
+  </qti-item-body>
+  <qti-response-processing><qti-set-outcome-value identifier="SCORE"><qti-random-float min="1" max="0.5"/></qti-set-outcome-value><qti-set-outcome-value identifier="O"><qti-random-float max="1"/></qti-set-outcome-value><qti-set-outcome-value identifier="N"><qti-random-integer min="N" max="1"/></qti-set-outcome-value><qti-set-outcome-value identifier="N"><qti-random-integer min="9" max="1"/></qti-set-outcome-value><qti-set-outcome-value identifier="B"><qti-any-n min="2" max="1"><qti-base-value base-type="boolean">true</qti-base-value><qti-base-value base-type="boolean">true</qti-base-value></qti-any-n></qti-set-outcome-value><qti-set-outcome-value identifier="B"><qti-any-n min="1" max="2"><qti-base-value base-type="boolean">true</qti-base-value><qti-base-value base-type="boolean">true</qti-base-value></qti-any-n></qti-set-outcome-value></qti-response-processing>
+</qti-assessment-item>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<qti-assessment-item xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" xmlns:xi="http://www.w3.org/2001/XInclude" identifier="interaction-placement-adaptive" title="interaction-placement-adaptive" adaptive=" true " time-dependent="false">
+  <qti-response-declaration identifier="R1" cardinality="single" base-type="string"/>
+  <qti-response-declaration identifier="R2" cardinality="single" base-type="string"/>
+  <qti-response-declaration identifier="R3" cardinality="single" base-type="string"/>
+  <qti-response-declaration identifier="R4" cardinality="single" base-type="string"/>
+  <qti-response-declaration identifier="R5" cardinality="single" base-type="string"/>
+  <qti-response-declaration identifier="R6" cardinality="single" base-type="string"/>
+  <qti-outcome-declaration identifier="F" cardinality="single" base-type="identifier"/>
+  <qti-template-declaration identifier="T" cardinality="single" base-type="identifier"/>
+  <qti-item-body>
+    <qti-feedback-block outcome-identifier="F" identifier="x" show-hide="show"><qti-content-body><div><p><qti-text-entry-interaction response-identifier="R1"/></p></div></qti-content-body></qti-feedback-block>
+    <qti-rubric-block use="instructions" view="candidate"><qti-content-body><div><p><qti-text-entry-interaction response-identifier="R2"/></p></div></qti-content-body></qti-rubric-block>
+    <qti-template-block template-identifier="T" identifier="x" show-hide="show"><qti-content-body><div><p><qti-text-entry-interaction response-identifier="R3"/></p></div></qti-content-body></qti-template-block>
+    <p><qti-feedback-inline outcome-identifier="F" identifier="x" show-hide="show"><span><qti-text-entry-interaction response-identifier="R4"/></span></qti-feedback-inline> <qti-text-entry-interaction response-identifier="R5"/></p>
+    <qti-feedback-block outcome-identifier="F" identifier="x" show-hide="show"><qti-content-body><div><p>x</p></div></qti-content-body></qti-feedback-block>
+  </qti-item-body>
+  <qti-response-processing><qti-set-outcome-value identifier="completionStatus"><qti-base-value base-type="identifier">completed</qti-base-value></qti-set-outcome-value></qti-response-processing>
+  <qti-modal-feedback outcome-identifier="F" identifier="x" show-hide="show"><qti-content-body><p><qti-text-entry-interaction response-identifier="R6"/></p></qti-content-body></qti-modal-feedback>
+</qti-assessment-item>

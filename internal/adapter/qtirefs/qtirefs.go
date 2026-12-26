@@ -137,6 +137,18 @@ func readASI(refs *qti.DocumentReferences, t xml.StartElement, root xml.Name, li
 	case "qti-assessment-item-ref":
 		add(qti.RefItem, attr(t, "", "href"))
 		refs.ItemRefs = append(refs.ItemRefs, qti.ItemRef{Identifier: attr(t, "", "identifier"), Href: attr(t, "", "href")})
+	case "qti-variable-mapping":
+		if n := len(refs.ItemRefs); n > 0 { // a child of the last item ref
+			refs.ItemRefs[n-1].Mappings = append(refs.ItemRefs[n-1].Mappings, qti.VariableMapping{
+				Source: attr(t, "", "source-identifier"), Target: attr(t, "", "target-identifier"), Line: line, Column: col,
+			})
+		}
+	case "qti-template-default":
+		if n := len(refs.ItemRefs); n > 0 {
+			refs.ItemRefs[n-1].Defaults = append(refs.ItemRefs[n-1].Defaults, qti.TemplateDefault{
+				Template: attr(t, "", "template-identifier"), Line: line, Column: col,
+			})
+		}
 	case "qti-assessment-section-ref":
 		add(qti.RefSection, attr(t, "", "href"))
 	case "qti-assessment-stimulus-ref":
@@ -161,6 +173,9 @@ func readASI(refs *qti.DocumentReferences, t xml.StartElement, root xml.Name, li
 	case "qti-response-declaration", "qti-outcome-declaration", "qti-template-declaration", "qti-context-declaration":
 		if root.Local == "qti-assessment-item" {
 			refs.Declared = append(refs.Declared, attr(t, "", "identifier"))
+			if name == "qti-template-declaration" {
+				refs.Templates = append(refs.Templates, attr(t, "", "identifier"))
+			}
 		}
 	case "qti-variable":
 		if root.Local == "qti-assessment-test" {

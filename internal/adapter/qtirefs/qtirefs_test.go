@@ -1,6 +1,7 @@
 package qtirefs
 
 import (
+	"slices"
 	"testing"
 
 	"qti3-validator/internal/domain/qti"
@@ -113,7 +114,10 @@ func TestReadManifestAndTest(t *testing.T) {
 	test := `<qti-assessment-test xmlns="` + qti.NamespaceASI + `" identifier="t" title="t">
   <qti-test-part identifier="p" navigation-mode="linear" submission-mode="individual">
     <qti-assessment-section identifier="s" title="s" visible="true">
-      <qti-assessment-item-ref identifier="A" href="a.xml"/>
+      <qti-assessment-item-ref identifier="A" href="a.xml">
+        <qti-variable-mapping source-identifier="GRADE" target-identifier="SCORE"/>
+        <qti-template-default template-identifier="T"><qti-base-value base-type="integer">1</qti-base-value></qti-template-default>
+      </qti-assessment-item-ref>
       <qti-assessment-section-ref identifier="S2" href="s2.xml"/>
     </qti-assessment-section>
   </qti-test-part>
@@ -121,7 +125,18 @@ func TestReadManifestAndTest(t *testing.T) {
 </qti-assessment-test>`
 	refs, err = Reader{}.ReadReferences([]byte(test))
 	if err != nil || len(refs.ItemRefs) != 1 || refs.ItemRefs[0].Identifier != "A" || len(refs.References) != 2 ||
-		len(refs.VariableRefs) != 1 || refs.VariableRefs[0].Item != "A" || refs.VariableRefs[0].Variable != "SCORE" || refs.VariableRefs[0].Line != 8 {
+		len(refs.VariableRefs) != 1 || refs.VariableRefs[0].Item != "A" || refs.VariableRefs[0].Variable != "SCORE" || refs.VariableRefs[0].Line != 11 {
 		t.Fatalf("test: %+v, %v", refs, err)
+	}
+	a := refs.ItemRefs[0]
+	if !slices.Equal(a.Mappings, []qti.VariableMapping{{Source: "GRADE", Target: "SCORE", Line: 5, Column: 9}}) ||
+		!slices.Equal(a.Defaults, []qti.TemplateDefault{{Template: "T", Line: 6, Column: 9}}) {
+		t.Fatalf("item ref: %+v", a)
+	}
+
+	item := `<qti-assessment-item xmlns="` + qti.NamespaceASI + `"><qti-outcome-declaration identifier="O"/><qti-template-declaration identifier="T"/></qti-assessment-item>`
+	refs, err = Reader{}.ReadReferences([]byte(item))
+	if err != nil || !slices.Equal(refs.Declared, []string{"O", "T"}) || !slices.Equal(refs.Templates, []string{"T"}) {
+		t.Fatalf("item: %+v, %v", refs, err)
 	}
 }

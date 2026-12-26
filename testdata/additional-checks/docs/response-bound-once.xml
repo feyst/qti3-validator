@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<qti-assessment-item xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" xmlns:xi="http://www.w3.org/2001/XInclude" identifier="response-bound-once" title="response-bound-once" adaptive="false" time-dependent="false">
+  <qti-response-declaration identifier="R1" cardinality="single" base-type="identifier"/>
+  <qti-response-declaration identifier="R2" cardinality="single" base-type="identifier"/>
+  <qti-response-declaration identifier="R3" cardinality="single" base-type="string"/>
+  <qti-response-declaration identifier="R4" cardinality="single" base-type="string"/>
+  <qti-item-body>
+    <qti-choice-interaction response-identifier="R1" max-choices="1"><qti-simple-choice identifier="A">A</qti-simple-choice><qti-simple-choice identifier="B">B</qti-simple-choice><qti-simple-choice identifier="C">C</qti-simple-choice></qti-choice-interaction>
+    <qti-choice-interaction response-identifier="R1" max-choices="1"><qti-simple-choice identifier="A">A</qti-simple-choice><qti-simple-choice identifier="B">B</qti-simple-choice><qti-simple-choice identifier="C">C</qti-simple-choice></qti-choice-interaction>
+    <qti-choice-interaction response-identifier="R2" max-choices="1"><qti-simple-choice identifier="A">A</qti-simple-choice><qti-simple-choice identifier="B">B</qti-simple-choice><qti-simple-choice identifier="C">C</qti-simple-choice></qti-choice-interaction>
+    <p><qti-text-entry-interaction response-identifier="R3"/> <qti-text-entry-interaction response-identifier="R4"/></p>
+  </qti-item-body>
+</qti-assessment-item>

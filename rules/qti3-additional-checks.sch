@@ -84,6 +84,28 @@
         <sch:name/> refers to '<sch:value-of select="@identifier"/>', which is not a variable declared in the test.
       </sch:assert>
     </sch:rule>
+    <!--
+      Some operators take a number or the name of a variable that holds it.
+      A number starts with a digit, a sign or a point, or is INF; a name
+      never does.
+    -->
+    <sch:rule context="qti:qti-assessment-item//qti:qti-index | qti:qti-assessment-item//qti:qti-repeat | qti:qti-assessment-item//qti:qti-any-n
+                       | qti:qti-assessment-item//qti:qti-random-integer | qti:qti-assessment-item//qti:qti-random-float
+                       | qti:qti-assessment-item//qti:qti-round-to | qti:qti-assessment-item//qti:qti-equal-rounded">
+      <sch:let name="name" value="concat(@n, @number-repeats, @figures)"/>
+      <sch:assert test="translate(substring(normalize-space($name), 1, 1), '0123456789+-.', '') = ''
+                        or $name = $responses or $name = $outcomes or $name = $templates or $name = $contexts or $name = 'numAttempts'">
+        <sch:name/> takes its number from '<sch:value-of select="$name"/>', which is not a declared variable.
+      </sch:assert>
+      <sch:assert test="translate(substring(normalize-space(@min), 1, 1), '0123456789+-.', '') = '' or @min = 'INF'
+                        or @min = $responses or @min = $outcomes or @min = $templates or @min = $contexts or @min = 'numAttempts'">
+        <sch:name/> takes its min from '<sch:value-of select="@min"/>', which is not a declared variable.
+      </sch:assert>
+      <sch:assert test="translate(substring(normalize-space(@max), 1, 1), '0123456789+-.', '') = '' or @max = 'INF'
+                        or @max = $responses or @max = $outcomes or @max = $templates or @max = $contexts or @max = 'numAttempts'">
+        <sch:name/> takes its max from '<sch:value-of select="@max"/>', which is not a declared variable.
+      </sch:assert>
+    </sch:rule>
   </sch:pattern>
 
   <!--
@@ -567,6 +589,290 @@
     <sch:rule context="qti:qti-assessment-item[qti:qti-template-processing/*]/qti:qti-template-declaration">
       <sch:assert role="warning" test="//qti:qti-template-processing//qti:*[@identifier = current()/@identifier]">
         Template variable '<sch:value-of select="@identifier"/>' is declared but not used in template processing.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    "Each response variable declared may be bound to one and only one
+    interaction." With two, the answer to the one replaces the answer to
+    the other.
+  -->
+  <sch:pattern id="response-bound-once">
+    <sch:rule context="qti:qti-assessment-item/qti:qti-item-body//qti:*[@response-identifier]">
+      <sch:assert test="count(//qti:*[self::qti:qti-associate-interaction or self::qti:qti-choice-interaction or self::qti:qti-custom-interaction
+                        or self::qti:qti-drawing-interaction or self::qti:qti-end-attempt-interaction or self::qti:qti-extended-text-interaction
+                        or self::qti:qti-gap-match-interaction or self::qti:qti-graphic-associate-interaction or self::qti:qti-graphic-gap-match-interaction
+                        or self::qti:qti-graphic-order-interaction or self::qti:qti-hotspot-interaction or self::qti:qti-hottext-interaction
+                        or self::qti:qti-inline-choice-interaction or self::qti:qti-match-interaction or self::qti:qti-media-interaction
+                        or self::qti:qti-order-interaction or self::qti:qti-portable-custom-interaction or self::qti:qti-position-object-interaction
+                        or self::qti:qti-select-point-interaction or self::qti:qti-slider-interaction or self::qti:qti-text-entry-interaction
+                        or self::qti:qti-upload-interaction][@response-identifier = current()/@response-identifier]) &lt;= 1">
+        <sch:name/> is bound to response variable '<sch:value-of select="@response-identifier"/>', to which another interaction is bound too.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    Where an interaction may not be: "A feedback element that forms part of
+    a Non-adaptive Item must not contain an interaction object, either
+    directly or indirectly"; "The content of the modalFeedback must not
+    contain any interactions"; a template block "must not contain any
+    interactions, either directly or indirectly"; rubric blocks "must not
+    contain interactions"; test feedback "must not contain an interaction
+    object, either directly or indirectly". The XSD forbids most of them as
+    a direct child, but not deeper, such as in a div.
+  -->
+  <sch:pattern id="interaction-placement">
+    <sch:rule context="qti:qti-modal-feedback//qti:*[@response-identifier] | qti:qti-test-feedback//qti:*[@response-identifier] | qti:qti-rubric-block//qti:*[@response-identifier]
+                       | qti:qti-template-block//qti:*[@response-identifier] | qti:qti-template-inline//qti:*[@response-identifier]">
+      <sch:assert test="false()">
+        <sch:name/> is inside <sch:value-of select="name(ancestor::qti:*[self::qti:qti-modal-feedback or self::qti:qti-test-feedback or self::qti:qti-rubric-block or self::qti:qti-template-block or self::qti:qti-template-inline][1])"/>, which must not contain interactions.
+      </sch:assert>
+    </sch:rule>
+    <sch:rule context="qti:qti-assessment-item[not(normalize-space(@adaptive) = 'true' or normalize-space(@adaptive) = '1')]//qti:qti-feedback-block//qti:*[@response-identifier]
+                       | qti:qti-assessment-item[not(normalize-space(@adaptive) = 'true' or normalize-space(@adaptive) = '1')]//qti:qti-feedback-inline//qti:*[@response-identifier]">
+      <sch:assert test="false()">
+        <sch:name/> is inside <sch:value-of select="name(ancestor::qti:*[self::qti:qti-feedback-block or self::qti:qti-feedback-inline][1])"/>, which must not contain interactions in an item that is not adaptive.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    qti-lookup-outcome-value "sets the value of an outcome variable to the
+    value obtained by looking up the value of the associated expression in
+    the lookupTable associated with the outcome's declaration".
+  -->
+  <sch:pattern id="lookup-table-declared">
+    <sch:rule context="qti:qti-lookup-outcome-value">
+      <sch:let name="decl" value="//qti:qti-outcome-declaration[@identifier = current()/@identifier]"/>
+      <sch:assert test="not($decl) or $decl/qti:qti-match-table or $decl/qti:qti-interpolation-table">
+        qti-lookup-outcome-value sets outcome variable '<sch:value-of select="@identifier"/>', which has no qti-match-table or qti-interpolation-table.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    A variable of single cardinality has one value, so a second qti-value
+    is lost or makes the response impossible to give.
+  -->
+  <sch:pattern id="single-value">
+    <sch:rule context="qti:qti-correct-response[../@cardinality = 'single'] | qti:qti-default-value[../@cardinality = 'single']">
+      <sch:assert role="warning" test="count(qti:qti-value[normalize-space(.)]) &lt;= 1">
+        <sch:name/> of '<sch:value-of select="../@identifier"/>' has <sch:value-of select="count(qti:qti-value[normalize-space(.)])"/> values, but the variable has cardinality single.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    An interaction that lets the candidate choose more than once needs a
+    response that holds more than one value. Only a maximum that is written
+    is checked, not the default.
+  -->
+  <sch:pattern id="max-choices-cardinality">
+    <sch:rule context="qti:qti-choice-interaction[@max-choices] | qti:qti-hottext-interaction[@max-choices] | qti:qti-hotspot-interaction[@max-choices]
+                       | qti:qti-select-point-interaction[@max-choices] | qti:qti-position-object-interaction[@max-choices]">
+      <sch:let name="decl" value="//qti:qti-response-declaration[@identifier = current()/@response-identifier]"/>
+      <sch:assert role="warning" test="not($decl/@cardinality = 'single') or @max-choices = 1 or number(@max-choices) != number(@max-choices)">
+        <sch:name/> has max-choices <sch:value-of select="@max-choices"/>, but its response variable '<sch:value-of select="@response-identifier"/>' has cardinality single and holds one choice.
+      </sch:assert>
+    </sch:rule>
+    <sch:rule context="qti:qti-associate-interaction[@max-associations] | qti:qti-graphic-associate-interaction[@max-associations]
+                       | qti:qti-match-interaction[@max-associations] | qti:qti-gap-match-interaction[@max-associations]">
+      <sch:let name="decl" value="//qti:qti-response-declaration[@identifier = current()/@response-identifier]"/>
+      <sch:assert role="warning" test="not($decl/@cardinality = 'single') or @max-associations = 1 or number(@max-associations) != number(@max-associations)">
+        <sch:name/> has max-associations <sch:value-of select="@max-associations"/>, but its response variable '<sch:value-of select="@response-identifier"/>' has cardinality single and holds one pair.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    Practical: a correct response with more values than the interaction lets
+    the candidate give, or fewer than it asks for, can never be given. Zero
+    means no maximum. Only limits that are written are checked: 1EdTech's
+    own examples leave out max-associations where the default of 1 would
+    make their correct response impossible.
+  -->
+  <sch:pattern id="correct-response-possible">
+    <sch:rule abstract="true" id="possible">
+      <sch:let name="decl" value="//qti:qti-response-declaration[@identifier = current()/@response-identifier]"/>
+      <sch:let name="values" value="count($decl/qti:qti-correct-response/qti:qti-value[normalize-space(.)])"/>
+      <sch:assert role="warning" test="not($max > 0) or not($values > $max)">
+        The correct response of '<sch:value-of select="@response-identifier"/>' has <sch:value-of select="$values"/> values, but <sch:name/> allows at most <sch:value-of select="$max"/>.
+      </sch:assert>
+      <sch:assert role="warning" test="$values = 0 or not($values &lt; $min)">
+        The correct response of '<sch:value-of select="@response-identifier"/>' has <sch:value-of select="$values"/> values, but <sch:name/> requires at least <sch:value-of select="$min"/>.
+      </sch:assert>
+    </sch:rule>
+    <sch:rule context="qti:qti-choice-interaction | qti:qti-order-interaction | qti:qti-hottext-interaction | qti:qti-hotspot-interaction
+                       | qti:qti-graphic-order-interaction | qti:qti-select-point-interaction | qti:qti-position-object-interaction">
+      <sch:let name="max" value="number(@max-choices)"/>
+      <sch:let name="min" value="number(@min-choices)"/>
+      <sch:extends rule="possible"/>
+    </sch:rule>
+    <sch:rule context="qti:qti-associate-interaction | qti:qti-graphic-associate-interaction | qti:qti-match-interaction
+                       | qti:qti-gap-match-interaction | qti:qti-graphic-gap-match-interaction">
+      <sch:let name="max" value="number(@max-associations)"/>
+      <sch:let name="min" value="number(@min-associations)"/>
+      <sch:extends rule="possible"/>
+    </sch:rule>
+    <sch:rule context="qti:qti-slider-interaction">
+      <sch:let name="decl" value="//qti:qti-response-declaration[@identifier = current()/@response-identifier]"/>
+      <sch:let name="correct" value="$decl/qti:qti-correct-response/qti:qti-value"/>
+      <sch:assert role="warning" test="not($correct &lt; @lower-bound) and not($correct > @upper-bound)">
+        The correct response of '<sch:value-of select="@response-identifier"/>' is <sch:value-of select="normalize-space($correct[1])"/>, which is outside the bounds of the slider, <sch:value-of select="@lower-bound"/> to <sch:value-of select="@upper-bound"/>.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    A directedPair goes from the source to the destination: in a match
+    interaction from a choice of the first set to one of the second, in a
+    gap match interaction from the gap choice to the gap. The other way
+    around the pair is never the candidate's. choice-value-exists reports
+    values that are no choices at all.
+  -->
+  <sch:pattern id="pair-direction">
+    <sch:rule abstract="true" id="direction">
+      <sch:let name="decl" value="//qti:qti-response-declaration[@identifier = current()/@response-identifier]"/>
+      <sch:let name="reversed-value" value="$decl/qti:qti-correct-response/qti:qti-value[substring-before(normalize-space(.), ' ') = $targets
+                                            and substring-after(normalize-space(.), ' ') = $sources]"/>
+      <sch:let name="reversed-key" value="$decl/qti:qti-mapping/qti:qti-map-entry[substring-before(normalize-space(@map-key), ' ') = $targets
+                                          and substring-after(normalize-space(@map-key), ' ') = $sources]"/>
+      <sch:assert role="warning" test="not($reversed-value)">
+        The correct response of '<sch:value-of select="@response-identifier"/>' has the pair '<sch:value-of select="normalize-space($reversed-value[1])"/>' the wrong way around: in <sch:name/> a pair goes from <sch:value-of select="$order"/>.
+      </sch:assert>
+      <sch:assert role="warning" test="not($reversed-key)">
+        The mapping of '<sch:value-of select="@response-identifier"/>' has the pair '<sch:value-of select="normalize-space($reversed-key[1]/@map-key)"/>' the wrong way around: in <sch:name/> a pair goes from <sch:value-of select="$order"/>.
+      </sch:assert>
+    </sch:rule>
+    <sch:rule context="qti:qti-match-interaction">
+      <sch:let name="sources" value="qti:qti-simple-match-set[1]/qti:qti-simple-associable-choice/@identifier"/>
+      <sch:let name="targets" value="qti:qti-simple-match-set[2]/qti:qti-simple-associable-choice/@identifier"/>
+      <sch:let name="order" value="'the first set to the second'"/>
+      <sch:extends rule="direction"/>
+    </sch:rule>
+    <sch:rule context="qti:qti-gap-match-interaction | qti:qti-graphic-gap-match-interaction">
+      <sch:let name="sources" value="qti:qti-gap-text/@identifier | qti:qti-gap-img/@identifier"/>
+      <sch:let name="targets" value=".//qti:qti-gap/@identifier | .//qti:qti-associable-hotspot/@identifier"/>
+      <sch:let name="order" value="'the choice to the gap'"/>
+      <sch:extends rule="direction"/>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    Practical: two entries for one key, of which only one can count.
+  -->
+  <sch:pattern id="map-key-unique">
+    <sch:rule context="qti:qti-mapping/qti:qti-map-entry">
+      <sch:assert role="warning" test="count(../qti:*[self::qti:qti-map-entry][@map-key = current()/@map-key]) = 1">
+        The mapping of '<sch:value-of select="../../@identifier"/>' has more than one qti-map-entry with key '<sch:value-of select="@map-key"/>'.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    Practical: a minimum above its maximum leaves nothing between them.
+    1EdTech's rules check this for the choices, associations and plays of
+    interactions and the bounds of a slider. A bound may be the name of a
+    variable; that is no number, and a comparison with it is false.
+  -->
+  <sch:pattern id="bounds-ordered">
+    <sch:rule context="qti:qti-time-limits">
+      <sch:assert role="warning" test="not(@min-time > @max-time)">
+        qti-time-limits has min-time <sch:value-of select="@min-time"/>, which is more than its max-time <sch:value-of select="@max-time"/>.
+      </sch:assert>
+    </sch:rule>
+    <sch:rule context="qti:qti-extended-text-interaction">
+      <sch:assert role="warning" test="not(@max-strings > 0) or not(@min-strings > @max-strings)">
+        qti-extended-text-interaction has min-strings <sch:value-of select="@min-strings"/>, which is more than its max-strings <sch:value-of select="@max-strings"/>.
+      </sch:assert>
+    </sch:rule>
+    <sch:rule context="qti:qti-mapping | qti:qti-area-mapping">
+      <sch:assert role="warning" test="not(@lower-bound > @upper-bound)">
+        <sch:name/> of '<sch:value-of select="../@identifier"/>' has lower-bound <sch:value-of select="@lower-bound"/>, which is more than its upper-bound <sch:value-of select="@upper-bound"/>.
+      </sch:assert>
+    </sch:rule>
+    <sch:rule context="qti:qti-outcome-declaration">
+      <sch:assert role="warning" test="not(@normal-minimum > @normal-maximum)">
+        Outcome variable '<sch:value-of select="@identifier"/>' has normal-minimum <sch:value-of select="@normal-minimum"/>, which is more than its normal-maximum <sch:value-of select="@normal-maximum"/>.
+      </sch:assert>
+    </sch:rule>
+    <sch:rule context="qti:qti-any-n | qti:qti-random-integer | qti:qti-random-float">
+      <sch:assert role="warning" test="not(@min > @max)">
+        <sch:name/> has min <sch:value-of select="@min"/>, which is more than its max <sch:value-of select="@max"/>.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    A section cannot select more children than it has, unless it selects
+    with replacement, nor fewer than the children that are required. "A
+    sub-section is always treated as a single block for selection". Not
+    checked with XInclude, which may bring in more children.
+  -->
+  <sch:pattern id="selection-possible">
+    <sch:rule context="qti:qti-assessment-section/qti:qti-selection">
+      <sch:let name="children" value="../qti:qti-assessment-item-ref | ../qti:qti-assessment-section | ../qti:qti-assessment-section-ref"/>
+      <sch:let name="required" value="count($children[@required = 'true' or @required = '1'])"/>
+      <sch:assert role="warning" test="not(@select > count($children)) or @with-replacement = 'true' or @with-replacement = '1' or ../xi:include">
+        qti-selection selects <sch:value-of select="@select"/> of the children of section '<sch:value-of select="../@identifier"/>', which has only <sch:value-of select="count($children)"/>.
+      </sch:assert>
+      <sch:assert role="warning" test="not(@select &lt; $required)">
+        qti-selection selects <sch:value-of select="@select"/> of the children of section '<sch:value-of select="../@identifier"/>', but <sch:value-of select="$required"/> of them are required.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    The names the specification reserves a meaning for: "SCORE needs to be a
+    float", "MAXSCORE needs to be a float", "PASSED needs to be a boolean".
+    A warning, as an item works with an integer score too.
+  -->
+  <sch:pattern id="outcome-type">
+    <sch:rule context="qti:qti-assessment-item/qti:qti-outcome-declaration[@identifier = 'SCORE' or @identifier = 'MAXSCORE']">
+      <sch:assert role="warning" test="not(@base-type) or @base-type = 'float'">
+        Outcome variable '<sch:value-of select="@identifier"/>' has base-type <sch:value-of select="@base-type"/>, but should be a float.
+      </sch:assert>
+    </sch:rule>
+    <sch:rule context="qti:qti-outcome-declaration[@identifier = 'PASSED']">
+      <sch:assert role="warning" test="not(@base-type) or @base-type = 'boolean'">
+        Outcome variable 'PASSED' has base-type <sch:value-of select="@base-type"/>, but should be a boolean.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    Practical: a shape needs the coordinates of that shape: a circle three
+    numbers, a rectangle or an ellipse four, a polygon an even number, of
+    three points or more. The XSD allows any of these for every shape. The
+    coordinates of the default shape, the whole image, mean nothing.
+  -->
+  <sch:pattern id="shape-coords">
+    <sch:rule context="qti:qti-hotspot-choice | qti:qti-associable-hotspot | qti:qti-area-map-entry | qti:qti-inside">
+      <sch:let name="numbers" value="string-length(@coords) - string-length(translate(@coords, ',', '')) + 1"/>
+      <sch:assert role="warning" test="not(@shape = 'circle') or $numbers = 3">
+        <sch:name/> has shape circle, which takes 3 coordinates, but has <sch:value-of select="$numbers"/>: '<sch:value-of select="@coords"/>'.
+      </sch:assert>
+      <sch:assert role="warning" test="not(@shape = 'rect' or @shape = 'ellipse') or $numbers = 4">
+        <sch:name/> has shape <sch:value-of select="@shape"/>, which takes 4 coordinates, but has <sch:value-of select="$numbers"/>: '<sch:value-of select="@coords"/>'.
+      </sch:assert>
+      <sch:assert role="warning" test="not(@shape = 'poly') or ($numbers >= 6 and $numbers mod 2 = 0)">
+        <sch:name/> has shape poly, which takes the two coordinates of three points or more, but has <sch:value-of select="$numbers"/>: '<sch:value-of select="@coords"/>'.
+      </sch:assert>
+    </sch:rule>
+  </sch:pattern>
+
+  <!--
+    Practical: an adaptive item ends when its response processing sets
+    completionStatus to completed. Not checked with a template or an
+    XInclude, where the rule may be in another file.
+  -->
+  <sch:pattern id="completion-status-set">
+    <sch:rule context="qti:qti-assessment-item[normalize-space(@adaptive) = 'true' or normalize-space(@adaptive) = '1']">
+      <sch:assert role="warning" test="qti:qti-response-processing//qti:*[self::qti:qti-set-outcome-value or self::qti:qti-lookup-outcome-value][@identifier = 'completionStatus']
+                                       or qti:qti-response-processing/@template or .//xi:include">
+        The item is adaptive, but its response processing never sets completionStatus, so the item is never completed.
       </sch:assert>
     </sch:rule>
   </sch:pattern>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<qti-assessment-test xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" xmlns:xi="http://www.w3.org/2001/XInclude" identifier="selection-possible" title="selection-possible">
+  <qti-test-part identifier="P" navigation-mode="linear" submission-mode="individual">
+    <qti-time-limits min-time="60" max-time="30"/>
+    <qti-assessment-section identifier="S1" title="S1" visible="true"><qti-time-limits min-time="30" max-time="60"/><qti-selection select="3"/><qti-assessment-item-ref identifier="a1" href="a1.xml"/><qti-assessment-item-ref identifier="a2" href="a2.xml"/></qti-assessment-section>
+    <qti-assessment-section identifier="S2" title="S2" visible="true"><qti-time-limits min-time="30"/><qti-selection select="2"/><qti-assessment-item-ref identifier="b1" href="b1.xml"/><qti-assessment-section-ref identifier="b2" href="b2.xml"/></qti-assessment-section>
+    <qti-assessment-section identifier="S3" title="S3" visible="true"><qti-selection select="3" with-replacement="true"/><qti-assessment-item-ref identifier="c1" href="c1.xml"/></qti-assessment-section>
+    <qti-assessment-section identifier="S4" title="S4" visible="true"><qti-selection select="1"/><qti-assessment-item-ref identifier="d1" href="d1.xml" required="true"/><qti-assessment-item-ref identifier="d2" href="d2.xml" required="true"/><qti-assessment-item-ref identifier="d3" href="d3.xml"/></qti-assessment-section>
+    <qti-assessment-section identifier="S5" title="S5" visible="true"><qti-selection select="2"/><qti-assessment-item-ref identifier="e1" href="e1.xml" required="true"/><qti-assessment-item-ref identifier="e2" href="e2.xml" required="true"/><qti-assessment-item-ref identifier="e3" href="e3.xml"/></qti-assessment-section>
+    <qti-assessment-section identifier="S6" title="S6" visible="true"><qti-selection select="3"/><qti-assessment-item-ref identifier="f1" href="f1.xml"/><xi:include href="f.xml"/></qti-assessment-section>
+  </qti-test-part>
+</qti-assessment-test>

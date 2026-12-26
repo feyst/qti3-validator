@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<qti-assessment-item xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" xmlns:xi="http://www.w3.org/2001/XInclude" identifier="correct-response-possible" title="correct-response-possible" adaptive="false" time-dependent="false">
+  <qti-response-declaration identifier="R1" cardinality="multiple" base-type="identifier"><qti-correct-response><qti-value>A</qti-value><qti-value>B</qti-value><qti-value>C</qti-value></qti-correct-response></qti-response-declaration>
+  <qti-response-declaration identifier="R2" cardinality="multiple" base-type="identifier"><qti-correct-response><qti-value>A</qti-value><qti-value>B</qti-value></qti-correct-response></qti-response-declaration>
+  <qti-response-declaration identifier="R3" cardinality="multiple" base-type="identifier"><qti-correct-response><qti-value>A</qti-value></qti-correct-response></qti-response-declaration>
+  <qti-response-declaration identifier="R4" cardinality="multiple" base-type="identifier"/>
+  <qti-response-declaration identifier="R5" cardinality="multiple" base-type="identifier"><qti-correct-response><qti-value>A</qti-value><qti-value>B</qti-value><qti-value></qti-value></qti-correct-response></qti-response-declaration>
+  <qti-response-declaration identifier="R6" cardinality="ordered" base-type="identifier"><qti-correct-response><qti-value>A</qti-value><qti-value>B</qti-value><qti-value>C</qti-value></qti-correct-response></qti-response-declaration>
+  <qti-response-declaration identifier="D1" cardinality="multiple" base-type="directedPair"><qti-correct-response><qti-value>A X</qti-value><qti-value>B Y</qti-value></qti-correct-response></qti-response-declaration>
+  <qti-response-declaration identifier="D2" cardinality="multiple" base-type="directedPair"><qti-correct-response><qti-value>A X</qti-value><qti-value>B Y</qti-value></qti-correct-response></qti-response-declaration>
+  <qti-response-declaration identifier="S1" cardinality="single" base-type="integer"><qti-correct-response><qti-value>11</qti-value></qti-correct-response></qti-response-declaration>
+  <qti-response-declaration identifier="S2" cardinality="single" base-type="integer"><qti-correct-response><qti-value>10</qti-value></qti-correct-response></qti-response-declaration>
+  <qti-response-declaration identifier="S3" cardinality="single" base-type="float"><qti-correct-response><qti-value>0.5</qti-value></qti-correct-response></qti-response-declaration>
+  <qti-response-declaration identifier="S4" cardinality="single" base-type="float"><qti-correct-response><qti-value></qti-value></qti-correct-response></qti-response-declaration>
+  <qti-item-body>
+    <qti-choice-interaction response-identifier="R1" max-choices="2"><qti-simple-choice identifier="A">A</qti-simple-choice><qti-simple-choice identifier="B">B</qti-simple-choice><qti-simple-choice identifier="C">C</qti-simple-choice></qti-choice-interaction>
+    <qti-choice-interaction response-identifier="R2" max-choices="0"><qti-simple-choice identifier="A">A</qti-simple-choice><qti-simple-choice identifier="B">B</qti-simple-choice><qti-simple-choice identifier="C">C</qti-simple-choice></qti-choice-interaction>
+    <qti-choice-interaction response-identifier="R3" max-choices="3" min-choices="2"><qti-simple-choice identifier="A">A</qti-simple-choice><qti-simple-choice identifier="B">B</qti-simple-choice><qti-simple-choice identifier="C">C</qti-simple-choice></qti-choice-interaction>
+    <qti-choice-interaction response-identifier="R4" max-choices="3" min-choices="2"><qti-simple-choice identifier="A">A</qti-simple-choice><qti-simple-choice identifier="B">B</qti-simple-choice><qti-simple-choice identifier="C">C</qti-simple-choice></qti-choice-interaction>
+    <qti-choice-interaction response-identifier="R5" max-choices="2"><qti-simple-choice identifier="A">A</qti-simple-choice><qti-simple-choice identifier="B">B</qti-simple-choice><qti-simple-choice identifier="C">C</qti-simple-choice></qti-choice-interaction>
+    <qti-order-interaction response-identifier="R6" max-choices="2"><qti-simple-choice identifier="A">A</qti-simple-choice><qti-simple-choice identifier="B">B</qti-simple-choice><qti-simple-choice identifier="C">C</qti-simple-choice></qti-order-interaction>
+    <qti-match-interaction response-identifier="D1" max-associations="1"><qti-simple-match-set><qti-simple-associable-choice identifier="A" match-max="1">A</qti-simple-associable-choice><qti-simple-associable-choice identifier="B" match-max="1">B</qti-simple-associable-choice></qti-simple-match-set><qti-simple-match-set><qti-simple-associable-choice identifier="X" match-max="1">X</qti-simple-associable-choice><qti-simple-associable-choice identifier="Y" match-max="1">Y</qti-simple-associable-choice></qti-simple-match-set></qti-match-interaction>
+    <qti-match-interaction response-identifier="D2"><qti-simple-match-set><qti-simple-associable-choice identifier="A" match-max="1">A</qti-simple-associable-choice><qti-simple-associable-choice identifier="B" match-max="1">B</qti-simple-associable-choice></qti-simple-match-set><qti-simple-match-set><qti-simple-associable-choice identifier="X" match-max="1">X</qti-simple-associable-choice><qti-simple-associable-choice identifier="Y" match-max="1">Y</qti-simple-associable-choice></qti-simple-match-set></qti-match-interaction>
+    <qti-slider-interaction response-identifier="S1" lower-bound="1" upper-bound="10"/>
+    <qti-slider-interaction response-identifier="S2" lower-bound="1" upper-bound="10"/>
+    <qti-slider-interaction response-identifier="S3" lower-bound="1" upper-bound="10"/>
+    <qti-slider-interaction response-identifier="S4" lower-bound="1" upper-bound="10"/>
+  </qti-item-body>
+</qti-assessment-item>

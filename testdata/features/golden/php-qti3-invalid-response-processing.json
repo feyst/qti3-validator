@@ -193,7 +193,7 @@
       "outcome": "ERROR",
       "totalRun": 70,
       "valid": 10,
-      "warnings": 20
+      "warnings": 22
     },
     "valids": [
       {
@@ -556,6 +556,32 @@
           "resource": "/QUE_16_5.xml"
         },
         "message": "Outcome variable 'FEEDBACK' is declared but not used in response processing.",
+        "title": "Schematron validation"
+      },
+      {
+        "code": "schematron",
+        "detailsMessage": null,
+        "generator": "schematron|qti3-additional-checks.sch#single-value",
+        "location": {
+          "column": 1,
+          "line": 4,
+          "path": "/qti-assessment-item[1]/qti-response-declaration[1]/qti-correct-response[1]",
+          "resource": "/QUE_16_5.xml"
+        },
+        "message": "qti-correct-response of 'RESPONSE' has 2 values, but the variable has cardinality single.",
+        "title": "Schematron validation"
+      },
+      {
+        "code": "schematron",
+        "detailsMessage": null,
+        "generator": "schematron|qti3-additional-checks.sch#correct-response-possible",
+        "location": {
+          "column": 1,
+          "line": 29,
+          "path": "/qti-assessment-item[1]/qti-item-body[1]/qti-choice-interaction[1]",
+          "resource": "/QUE_16_5.xml"
+        },
+        "message": "The correct response of 'RESPONSE' has 2 values, but qti-choice-interaction allows at most 1.",
         "title": "Schematron validation"
       }
     ]

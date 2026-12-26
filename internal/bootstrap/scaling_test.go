@@ -377,6 +377,68 @@ func scalingCases() []scalingCase {
 				`<qti-match-interaction response-identifier="RESPONSE" max-associations="0"><qti-simple-match-set>`+rep(n, each(`<qti-simple-associable-choice identifier="a%d" match-max="1">x</qti-simple-associable-choice>`))+
 					`</qti-simple-match-set><qti-simple-match-set>`+rep(n, each(`<qti-simple-associable-choice identifier="b%d" match-max="1">x</qti-simple-associable-choice>`))+`</qti-simple-match-set></qti-match-interaction>`, "")
 		}},
+		{name: "rules/response-bound-once/violations", doc: bodyOf(`<p><qti-text-entry-interaction response-identifier="RESPONSE"/></p>`), want: string(qti.CodeSchematron)},
+		{name: "rules/interaction-placement/violations", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return item(rep(n, each(`<qti-response-declaration identifier="R%d" cardinality="single" base-type="string"/>`)),
+				`<qti-rubric-block view="candidate" use="instructions"><qti-content-body><div>`+rep(n, each(`<p><qti-text-entry-interaction response-identifier="R%d"/></p>`))+`</div></qti-content-body></qti-rubric-block>`, "")
+		}},
+		{name: "rules/interaction-placement/nested blocks", want: string(qti.CodeSchematron), doc: func(n int) string {
+			const depth = 50
+			return item(response+`<qti-outcome-declaration identifier="FB" cardinality="single" base-type="identifier"/>`,
+				rep(n/depth, each(strings.Repeat(`<qti-feedback-block outcome-identifier="FB" identifier="f"><qti-content-body>`, depth)+
+					`<p><qti-text-entry-interaction response-identifier="RESPONSE"/></p>`+strings.Repeat(`</qti-content-body></qti-feedback-block>`, depth))), "")
+		}},
+		{name: "rules/lookup-table-declared/violations", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return item(rep(n, each(`<qti-outcome-declaration identifier="O%d" cardinality="single" base-type="float"/>`)), `<p>x</p>`,
+				`<qti-response-processing>`+rep(n, each(`<qti-lookup-outcome-value identifier="O%d"><qti-base-value base-type="integer">1</qti-base-value></qti-lookup-outcome-value>`))+`</qti-response-processing>`)
+		}},
+		{name: "rules/single-value/warnings", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return item(rep(n, each(`<qti-outcome-declaration identifier="O%d" cardinality="single" base-type="float"><qti-default-value><qti-value>1</qti-value><qti-value>2</qti-value></qti-default-value></qti-outcome-declaration>`)), `<p>x</p>`, "")
+		}},
+		{name: "rules/single-value/many values", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return item(`<qti-response-declaration identifier="RESPONSE" cardinality="single" base-type="string"><qti-correct-response>`+rep(n, each(`<qti-value>v%d</qti-value>`))+`</qti-correct-response></qti-response-declaration>`, `<p>x</p>`, "")
+		}},
+		{name: "rules/correct-response-possible/warnings", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return item(rep(n, each(`<qti-response-declaration identifier="R%d" cardinality="multiple" base-type="identifier"><qti-correct-response><qti-value>a</qti-value><qti-value>b</qti-value></qti-correct-response></qti-response-declaration>`)),
+				rep(n, each(`<qti-choice-interaction response-identifier="R%d" max-choices="1"><qti-simple-choice identifier="a">a</qti-simple-choice><qti-simple-choice identifier="b">b</qti-simple-choice></qti-choice-interaction>`)), "")
+		}},
+		{name: "rules/correct-response-possible/sliders", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return item(rep(n, each(`<qti-response-declaration identifier="R%d" cardinality="single" base-type="integer"><qti-correct-response><qti-value>9</qti-value></qti-correct-response></qti-response-declaration>`)),
+				rep(n, each(`<qti-slider-interaction response-identifier="R%d" lower-bound="0" upper-bound="5"/>`)), "")
+		}},
+		{name: "rules/max-choices-cardinality/warnings", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return item(rep(n, each(`<qti-response-declaration identifier="R%d" cardinality="single" base-type="identifier"/>`)),
+				rep(n, each(`<qti-choice-interaction response-identifier="R%d" max-choices="0"><qti-simple-choice identifier="a">a</qti-simple-choice></qti-choice-interaction>`)), "")
+		}},
+		{name: "rules/pair-direction/warnings", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return item(`<qti-response-declaration identifier="RESPONSE" cardinality="multiple" base-type="directedPair"><qti-correct-response>`+rep(n, each(`<qti-value>T%d S%d</qti-value>`))+`</qti-correct-response></qti-response-declaration>`,
+				`<qti-match-interaction response-identifier="RESPONSE" max-associations="0"><qti-simple-match-set>`+rep(n, each(`<qti-simple-associable-choice identifier="S%d" match-max="1">s</qti-simple-associable-choice>`))+
+					`</qti-simple-match-set><qti-simple-match-set>`+rep(n, each(`<qti-simple-associable-choice identifier="T%d" match-max="1">t</qti-simple-associable-choice>`))+`</qti-simple-match-set></qti-match-interaction>`, "")
+		}},
+		{name: "rules/pair-direction/many interactions", want: "valid", doc: func(n int) string {
+			return item(rep(n, each(`<qti-response-declaration identifier="R%d" cardinality="multiple" base-type="directedPair"><qti-correct-response><qti-value>W G</qti-value></qti-correct-response></qti-response-declaration>`)),
+				rep(n, each(`<qti-gap-match-interaction response-identifier="R%d" max-associations="0"><qti-gap-text identifier="W" match-max="1">w</qti-gap-text><p><qti-gap identifier="G"/></p></qti-gap-match-interaction>`)), "")
+		}},
+		{name: "rules/map-key-unique/warnings", want: string(qti.CodeSchematron), doc: mapEntries(`same`)},
+		{name: "rules/map-key-unique/ok", want: "valid", doc: mapEntries(`k%d`)},
+		{name: "rules/bounds-ordered/warnings", want: string(qti.CodeSchematron), doc: rulesOf(score, setScore(`<qti-random-float min="2" max="1"/>`))},
+		{name: "rules/variable-declared/operands", want: string(qti.CodeSchematron), doc: rulesOf(score, setScore(`<qti-random-float min="NONE%d" max="X%d"/>`))},
+		{name: "rules/selection-possible/one section", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return test("", `<qti-selection select="`+strconv.Itoa(n+1)+`"/>`+rep(n, each(`<qti-assessment-item-ref identifier="I%d" href="i.xml" required="true"/>`)), "")
+		}},
+		{name: "rules/selection-possible/many sections", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return test("", rep(n, each(`<qti-assessment-section identifier="S%d" title="s" visible="true"><qti-selection select="2"/><qti-assessment-item-ref identifier="I%d" href="i.xml"/></qti-assessment-section>`)), "")
+		}},
+		{name: "rules/outcome-type/ok", want: "valid", doc: func(n int) string {
+			return item(rep(n, each(`<qti-outcome-declaration identifier="O%d" cardinality="single" base-type="integer"/>`)), `<p>x</p>`, "")
+		}},
+		{name: "rules/shape-coords/warnings", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return item(`<qti-response-declaration identifier="RESPONSE" cardinality="multiple" base-type="identifier"/>`,
+				`<qti-hotspot-interaction response-identifier="RESPONSE" max-choices="0"><img src="i.png" alt="i"/>`+rep(n, each(`<qti-hotspot-choice identifier="h%d" shape="circle" coords="1,1,1,1"/>`))+`</qti-hotspot-interaction>`, "")
+		}},
+		{name: "rules/completion-status-set/warnings", want: string(qti.CodeSchematron), doc: func(n int) string {
+			return strings.Replace(rulesOf(score, setScore(baseValue("float", "1")))(n), `adaptive="false"`, `adaptive="true"`, 1)
+		}},
 		{name: "rules/variable-used/warnings", want: string(qti.CodeSchematron), doc: func(n int) string {
 			return item(score+rep(n, each(`<qti-outcome-declaration identifier="O%d" cardinality="single" base-type="float"/>`)), `<p>x</p>`, plainRP)
 		}},
@@ -620,6 +682,14 @@ func scalingCases() []scalingCase {
 		}},
 	)
 	return cases
+}
+
+// mapEntries is an item with a mapping of n entries with the given key.
+func mapEntries(key string) func(n int) string {
+	return func(n int) string {
+		return item(`<qti-response-declaration identifier="RESPONSE" cardinality="single" base-type="string"><qti-mapping>`+
+			rep(n, each(`<qti-map-entry map-key="`+key+`" mapped-value="1"/>`))+`</qti-mapping></qti-response-declaration>`, `<p>x</p>`, "")
+	}
 }
 
 // sectionRefsAndBranchRules is a valid test of one section with n section

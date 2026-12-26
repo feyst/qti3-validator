@@ -312,7 +312,10 @@
     "outcome": "VALID"
   },
   "qtiv3-examples/items/shared-vocabulary/Items/Item_QTI3_WritingPostcard_02/extended_text_qti3.xml": {
-    "outcome": "VALID"
+    "outcome": "WARNING",
+    "codes": [
+      "schematron"
+    ]
   },
   "qtiv3-examples/items/shared-vocabulary/Items/Item_QTI3_WritingPostcard_03/extended_text_qti3.xml": {
     "outcome": "VALID"
@@ -982,7 +985,10 @@
     "outcome": "VALID"
   },
   "qtiv3-examples/packaging/items/choice_ruby.xml": {
-    "outcome": "VALID"
+    "outcome": "WARNING",
+    "codes": [
+      "schematron"
+    ]
   },
   "qtiv3-examples/packaging/items/data-attributes.xml": {
     "outcome": "ERROR",
@@ -1027,7 +1033,10 @@
     "outcome": "VALID"
   },
   "qtiv3-examples/packaging/items/hint.xml": {
-    "outcome": "VALID"
+    "outcome": "WARNING",
+    "codes": [
+      "schematron"
+    ]
   },
   "qtiv3-examples/packaging/items/hotspot.xml": {
     "outcome": "VALID"
@@ -1071,7 +1080,10 @@
     "outcome": "VALID"
   },
   "qtiv3-examples/packaging/items/media_coords.xml": {
-    "outcome": "VALID"
+    "outcome": "WARNING",
+    "codes": [
+      "schematron"
+    ]
   },
   "qtiv3-examples/packaging/items/multi-input.xml": {
     "outcome": "VALID"
