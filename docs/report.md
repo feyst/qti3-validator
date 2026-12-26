@@ -122,8 +122,7 @@ A QTI fragment is XML that another document includes with XInclude, such as
 a `div` with shared text. An item may list it as a fragment resource, as one
 of its own files, or not at all: the `xi:include` is what makes it a
 fragment. Its root must be an element of the QTI schema, but not every
-element can be checked on its own. The table says which roots are validated
-and which only get a warning:
+element is valid on its own. The table says how each root is validated:
 
 | Root of the fragment | Result |
 | --- | --- |
@@ -131,12 +130,12 @@ and which only get a warning:
 | In the QTI namespace, but not an element of the QTI version's schema, such as `qti-bogus` | A `validation` error |
 | A global element of the schema: the HTML content elements (`div`, `p`, `table`, …), `qti-outcome-processing` | Validated against the schema as it is |
 | An element the schema allows only inside another, and that the validator knows a place for | Validated inside the elements below that allow it, as the next paragraphs say, with the lines, columns and paths of the fragment itself |
-| Any other element of the schema; in QTI 3.0.0 and 3.0.1 the 33 listed below | Not checked: a `not_checked` warning, a NOT_RUN item, and no XML Schema check counted in `totalRun` |
+| Any other element of the schema; QTI 3.0.0 and 3.0.1 have none | Not checked: a `not_checked` warning, a NOT_RUN item, and no XML Schema check counted in `totalRun` |
 
 Most elements are the same type wherever they stand, so it does not matter
 in which of the elements that allow them they are validated. The schema
-declares five of the roots that are checked with more than one type, and
-for those it does: a `qti-rubric-block` of an item must have a `use`
+declares eight of the roots with more than one type, and for those it
+does: a `qti-rubric-block` of an item must have a `use`
 attribute and one of a section need not, and the `qti-content-body` of a
 feedback block may hold another feedback block while that of modal feedback
 may not. The validator reads which names these are from the schema. Where a
@@ -153,7 +152,7 @@ whose place is not known is valid when it is valid anywhere, and the
 validator does not report a root that is not allowed in the element that
 includes it at all, such as a `qti-rubric-block` in a `div`.
 
-An error of one of the five roots says after its message in which element it
+An error of one of the eight roots says after its message in which element it
 was found, for example `missing required attribute "use" (checked as a child
 of qti-item-body, where items/item-1.xml includes the fragment)`, or
 `(checked as a child of qti-modal-feedback: the fragment is valid in none
@@ -174,15 +173,24 @@ and the roots each allows:
 | `qti-choice-interaction` | `qti-prompt`, `qti-simple-choice` |
 | `qti-assessment-stimulus` | `qti-stimulus-body` |
 | `qti-assessment-section`, `qti-assessment-test`, `qti-test-part` | Their parts, such as `qti-assessment-item-ref`, the `qti-rubric-block` of a test, `qti-test-part` and `qti-item-session-control` |
-| `qti-associate-interaction`, `qti-match-interaction`, `qti-gap-match-interaction`, `qti-inline-choice-interaction`, `qti-hotspot-interaction`, `qti-graphic-associate-interaction` | Their choices: `qti-simple-associable-choice`, `qti-simple-match-set`, `qti-gap-text`, `qti-gap-img`, `qti-inline-choice`, `qti-hotspot-choice`, `qti-associable-hotspot` |
+| `qti-associate-interaction`, `qti-match-interaction`, `qti-gap-match-interaction`, `qti-inline-choice-interaction`, `qti-hotspot-interaction`, `qti-graphic-associate-interaction` | Their choices, and the `qti-label` of an inline choice interaction: `qti-simple-associable-choice`, `qti-simple-match-set`, `qti-gap-text`, `qti-gap-img`, `qti-inline-choice`, `qti-hotspot-choice`, `qti-associable-hotspot` |
 | `qti-modal-feedback` | Its `qti-content-body` |
 | `qti-default-value`, `qti-mapping`, `qti-area-mapping` | `qti-value`, `qti-map-entry`, `qti-area-map-entry` |
 | `qti-outcome-declaration`, `qti-match-table`, `qti-interpolation-table` | `qti-match-table`, `qti-interpolation-table` and their entries |
 | `qti-assessment-item-ref` | `qti-weight`, `qti-variable-mapping`, `qti-template-default` |
 | `qti-feedback-block`, `qti-rubric-block` and `qti-template-block` of an item body, `qti-template-block` in the rubric block of an item, `qti-test-feedback`, `qti-rubric-block` of a section | Their `qti-content-body`, each its own type |
 | The `qti-content-body` of the rubric block of an item, and of a template block | `qti-template-block` and `qti-template-inline` in a rubric block, `qti-feedback-block` in a template block: other types than in an item body |
+| `qti-catalog-info`, `qti-catalog`, `qti-card`, `qti-card-entry` | The parts of a catalog: `qti-catalog`, `qti-card`, `qti-card-entry`, `qti-html-content`, `qti-file-href` |
+| `qti-companion-materials-info` | `qti-calculator`, `qti-rule`, `qti-protractor`, `qti-digital-material`, `qti-physical-material` |
+| `qti-digital-material` | `qti-file-href`, `qti-resource-icon` |
+| `qti-calculator` | `qti-calculator-type`, `qti-description` (also of a rule and a protractor), `qti-calculator-info` |
+| `qti-rule`, `qti-rule-system-si`, `qti-rule-system-us` | `qti-rule-system-si` and `qti-rule-system-us`, and their `qti-minimum-length`, `qti-minor-increment` and `qti-major-increment` |
+| `qti-protractor`, `qti-increment-si`, `qti-increment-us` | `qti-increment-si` and `qti-increment-us`, and their `qti-minor-increment` and `qti-major-increment` |
+| `qti-portable-custom-interaction`, `qti-interaction-modules` | `qti-interaction-modules` and its `qti-interaction-module`, `qti-interaction-markup`, `qti-template-variable`, `qti-context-variable` |
+| `qti-adaptive-selection` | `qti-adaptive-engine-ref`, `qti-adaptive-settings-ref`, `qti-usagedata-ref`, `qti-metadata-ref` |
+| `object`, `qti-position-object-stage` | `param`, `qti-position-object-interaction` |
 
-The five roots with more than one type, and the elements each is validated
+The eight roots with more than one type, and the elements each is validated
 in:
 
 | Root | Types | Validated inside |
@@ -192,25 +200,16 @@ in:
 | `qti-feedback-block` | 2 | `qti-item-body`, `div`; the `qti-content-body` of a template block |
 | `qti-template-block` | 2 | `qti-item-body`, `div`, the `qti-content-body` of a template block; the `qti-content-body` of the rubric block of an item |
 | `qti-template-inline` | 2 | `div`, `p`, the `qti-content-body` of a template block; the `qti-content-body` of the rubric block of an item |
+| `qti-file-href` | 2 | `qti-card`, `qti-card-entry` (`mime-type` is required); `qti-digital-material` (no attributes) |
+| `qti-minor-increment`, `qti-major-increment` | 4 | `qti-rule-system-si`, `qti-rule-system-us`, `qti-increment-si`, `qti-increment-us`, each with its own units |
 
-The schema allows `xi:include` in the content of these elements, not next
-to a `qti-content-body`, so a `qti-content-body` as a fragment is normally
-one that no document includes. In QTI 3.0.0 and 3.0.1, 42 roots may stand in
-more than one of the elements above; apart from these five they are the same
-type in each, such as a `qti-choice-interaction` in a `qti-item-body` or a
-`div`. The schema declares three more names with more than one type,
-`qti-file-href`, `qti-major-increment` and `qti-minor-increment`; they are
-among the roots that are not checked.
-
-The roots that are not checked:
-
-| Part of | Roots |
-| --- | --- |
-| A catalog | `qti-catalog`, `qti-card`, `qti-card-entry`, `qti-html-content`, `qti-file-href` |
-| Companion materials | `qti-calculator`, `qti-calculator-info`, `qti-calculator-type`, `qti-description`, `qti-rule`, `qti-rule-system-si`, `qti-rule-system-us`, `qti-minimum-length`, `qti-minor-increment`, `qti-major-increment`, `qti-increment-si`, `qti-increment-us`, `qti-protractor`, `qti-digital-material`, `qti-physical-material`, `qti-resource-icon` |
-| A portable custom interaction | `qti-interaction-markup`, `qti-interaction-modules`, `qti-interaction-module`, `qti-template-variable`, `qti-context-variable` |
-| An adaptive section | `qti-adaptive-engine-ref`, `qti-adaptive-settings-ref`, `qti-usagedata-ref`, `qti-metadata-ref` |
-| Other elements | `param` (of an `object`), `qti-label` (of a `qti-inline-choice-interaction`), `qti-position-object-interaction` (of a `qti-position-object-stage`) |
+The schema does not allow `xi:include` in all of these elements. It allows
+none next to a `qti-content-body`, for example, nor in a catalog, a
+`qti-calculator` or an adaptive section. A fragment with a root from such a
+place is normally one that no document includes.
+In QTI 3.0.0 and 3.0.1, 47 roots may stand in more than one of
+the elements above; apart from these eight they are the same type in each,
+such as a `qti-choice-interaction` in a `qti-item-body` or a `div`.
 
 In a fragment an IDREF without its ID, such as a `response-identifier`, is no
 error: the ID may be in the document that includes it. XIncludes are not
