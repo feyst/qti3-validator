@@ -3,6 +3,7 @@ package rules
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -17,7 +18,11 @@ import (
 func invalidValues(n int, undeclared bool) string {
 	body := `<p>x</p>`
 	if undeclared {
-		body = strings.Repeat(`<p><qti-text-entry-interaction response-identifier="NONE"/></p>`, n)
+		var b strings.Builder
+		for i := range n {
+			fmt.Fprintf(&b, `<p><qti-text-entry-interaction response-identifier="NONE%d"/></p>`, i)
+		}
+		body = b.String()
 	}
 	return `<qti-assessment-item xmlns="` + qti.NamespaceASI + `" identifier="i" title="t" adaptive="false" time-dependent="false">` +
 		`<qti-response-declaration identifier="RESPONSE" cardinality="multiple" base-type="integer"><qti-correct-response>` +

@@ -45,6 +45,26 @@ type Reference struct {
 type ItemRef struct {
 	Identifier string
 	Href       string
+	// Simultaneous is whether the item ref is in a test part with
+	// submission-mode simultaneous, in the document of the test itself.
+	Simultaneous bool
+	Line, Column int
+	Mappings     []VariableMapping
+	Defaults     []TemplateDefault
+}
+
+// VariableMapping is a qti-variable-mapping of an item ref: the test knows
+// the variable Source of the item as Target.
+type VariableMapping struct {
+	Source, Target string
+	Line, Column   int
+}
+
+// TemplateDefault is a qti-template-default of an item ref: the test sets
+// the default of the item's template variable Template.
+type TemplateDefault struct {
+	Template     string
+	Line, Column int
 }
 
 // VariableRef is a reference in a test to a variable of one of its items,
@@ -60,7 +80,9 @@ type DocumentReferences struct {
 	References   []Reference
 	ItemRefs     []ItemRef     // tests and sections
 	VariableRefs []VariableRef // tests
-	Declared     []string      // items: the identifiers of declared variables
+	Adaptive     bool          // items: whether the item is adaptive
+	Declared     []string      // items and tests: the identifiers of declared variables
+	Templates    []string      // items: those of them that are template variables
 	// Omitted is the number of references that do not resolve and that were
 	// left out of References, beyond those that are reported.
 	Omitted int
@@ -106,6 +128,8 @@ const (
 	CheckPCIModuleExists        = "pci-module-exists"
 	CheckCatalogFileExists      = "catalog-file-exists"
 	CheckTestItemVariable       = "test-item-variable-declared"
+	CheckItemRefVariable        = "item-ref-variable-declared"
+	CheckAdaptiveSimultaneous   = "adaptive-item-simultaneous"
 	CheckItemRefUnique          = "item-ref-identifier-unique"
 	CheckSectionRefCycle        = "section-ref-cycle"
 )
@@ -117,8 +141,8 @@ var builtinVariables = map[string]bool{"numAttempts": true, "duration": true, "c
 // file of the package, of the right document type where that matters, that
 // every file is listed in the manifest, that the item refs of a test and of
 // the sections it includes have distinct identifiers, that no section of a
-// test includes itself, and that a test refers only to variables its items
-// declare. References to other hosts (URLs with a
+// test includes itself, and that a test and its item refs refer only to
+// variables the items declare. References to other hosts (URLs with a
 // scheme) are not checked.
 //
 // It gives each finding to report as it finds it: those of a package may
@@ -127,7 +151,10 @@ var builtinVariables = map[string]bool{"numAttempts": true, "duration": true, "c
 // more warning that says how many findings were left out; zero sets no
 // limit. When ctx is done it stops with its error.
 func CheckReferences(ctx context.Context, p PackageContents, maxFindings int, report func(ReferenceFinding)) error {
-	c := refChecker{ctx: ctx, files: map[string]bool{}, p: p, maxFindings: maxFindings, report: report}
+	c := refChecker{
+		ctx: ctx, files: map[string]bool{}, p: p, maxFindings: maxFindings, report: report,
+		declared: map[string]map[string]bool{}, templates: map[string]map[string]bool{},
+	}
 	for _, f := range p.Files {
 		c.files[f] = true
 	}
@@ -142,6 +169,7 @@ func CheckReferences(ctx context.Context, p PackageContents, maxFindings int, re
 	hasManifest := p.Documents[ManifestName].Schema == SchemaManifest
 	for _, name := range names {
 		c.checkDocument(name, listed)
+		c.checkItemRefs(name)
 	}
 	c.checkTests(names)
 	if c.stopped() || ctx.Err() != nil {
@@ -177,6 +205,7 @@ type refChecker struct {
 	sites       map[string][]itemSite
 	sectionRefs map[string][]string
 	declared    map[string]map[string]bool
+	templates   map[string]map[string]bool
 	inSection   map[string]sectionIdentifiers
 }
 
@@ -285,6 +314,53 @@ func locate(name, href string) (target string, local, inside bool, err error) {
 	}
 	target, local, inside = resolve(name, href)
 	return target, local, inside, nil
+}
+
+// checkItemRefs checks the item refs in a document against their items: that
+// their variable mappings and template defaults name variables of the item,
+// and that an adaptive item is not in a test part where all responses are
+// submitted at the end. An item ref that does not resolve to an item is
+// reported by checkDocument.
+func (c *refChecker) checkItemRefs(name string) {
+	for _, ir := range c.p.Documents[name].Refs.ItemRefs {
+		if c.stopped() {
+			return
+		}
+		target, local, inside := resolve(name, ir.Href)
+		doc := c.p.Documents[target]
+		if !local || !inside || doc.Schema != "qti-assessment-item" {
+			continue
+		}
+		if ir.Simultaneous && doc.Refs.Adaptive {
+			c.add(name, ir.Line, ir.Column, CheckAdaptiveSimultaneous, true,
+				"qti-assessment-item-ref %s refers to %s, which is adaptive, but its test part has submission-mode simultaneous, which allows one attempt.", ir.Identifier, target)
+		}
+		for _, m := range ir.Mappings {
+			if c.stopped() {
+				return
+			}
+			if !builtinVariables[m.Source] && !c.declares(target, m.Source) {
+				c.add(name, m.Line, m.Column, CheckItemRefVariable, false,
+					"qti-variable-mapping of %s maps variable %s, but %s declares no variable %s.", ir.Identifier, m.Source, target, m.Source)
+			}
+		}
+		c.checkDefaults(name, ir, target)
+
+	}
+}
+
+// checkDefaults checks that the template defaults of an item ref name
+// template variables of its item, target.
+func (c *refChecker) checkDefaults(name string, ir ItemRef, target string) {
+	for _, d := range ir.Defaults {
+		if c.stopped() {
+			return
+		}
+		if !c.declaresTemplate(target, d.Template) {
+			c.add(name, d.Line, d.Column, CheckItemRefVariable, false,
+				"qti-template-default of %s sets template variable %s, but %s declares no template variable %s.", ir.Identifier, d.Template, target, d.Template)
+		}
+	}
 }
 
 func (c *refChecker) add(file string, line, col int, check string, warning bool, format string, args ...any) {
@@ -413,7 +489,7 @@ func (c *refChecker) checkTests(names []string) {
 					cycle[0], strings.Join(cycle, " includes "), name)
 			}
 		}
-		c.checkVariables(name, vrs, found.items)
+		c.checkVariables(name, vrs, found)
 	}
 }
 
@@ -456,40 +532,50 @@ type sectionIdentifiers struct {
 	n     int
 }
 
-// declares reports whether an item declares a variable.
+// declares reports whether an item or a test declares a variable.
 func (c *refChecker) declares(file, variable string) bool {
-	set, ok := c.declared[file]
+	return inSet(c.declared, file, c.p.Documents[file].Refs.Declared, variable)
+}
+
+// declaresTemplate reports whether an item declares a template variable.
+func (c *refChecker) declaresTemplate(file, variable string) bool {
+	return inSet(c.templates, file, c.p.Documents[file].Refs.Templates, variable)
+}
+
+// inSet reports whether variable is among those a file declares, of which it
+// keeps a set in sets.
+func inSet(sets map[string]map[string]bool, file string, declared []string, variable string) bool {
+	set, ok := sets[file]
 	if !ok {
-		declared := c.p.Documents[file].Refs.Declared
 		set = make(map[string]bool, len(declared))
 		for _, name := range declared {
 			set[name] = true
 		}
-		if c.declared == nil {
-			c.declared = map[string]map[string]bool{}
-		}
-		c.declared[file] = set
+		sets[file] = set
 	}
 	return set[variable]
 }
 
 // checkVariables checks the "ITEM.VARIABLE" references of a test against the
-// variables its items declare.
-func (c *refChecker) checkVariables(test string, vrs []VariableRef, items map[string]string) {
+// variables its items declare, and the names their item refs map these to.
+func (c *refChecker) checkVariables(test string, vrs []VariableRef, found testItemRefs) {
 	for _, vr := range vrs {
 		if c.stopped() {
 			return
 		}
-		file := items[vr.Item]
-		doc, found := c.p.Documents[file]
-		if file == "" || !found || doc.Schema != "qti-assessment-item" || builtinVariables[vr.Variable] {
+		if c.declares(test, vr.Item+"."+vr.Variable) {
+			continue // an outcome of the test itself, with a dot in its name
+		}
+		file := found.items[vr.Item]
+		doc, ok := c.p.Documents[file]
+		if file == "" || !ok || doc.Schema != "qti-assessment-item" || builtinVariables[vr.Variable] {
 			// Not an item, an item reference that does not resolve
 			// (reported above), or an identifier that names different
 			// items in the test and its sections (not unique, so which
 			// item is meant is unknown).
 			continue
 		}
-		if !c.declares(file, vr.Variable) {
+		if !c.declares(file, vr.Variable) && !found.mapped[mappedVariable{vr.Item, vr.Variable}] {
 			c.add(test, vr.Line, vr.Column, CheckTestItemVariable, false,
 				"qti-variable refers to %s.%s, but %s declares no variable %s.", vr.Item, vr.Variable, file, vr.Variable)
 		}
@@ -505,11 +591,17 @@ type duplicateItemRef struct {
 	first, second itemRefSite
 }
 
+// mappedVariable is a name a qti-variable-mapping gives a variable of an
+// item: the identifier of the item ref and that name.
+type mappedVariable struct{ item, variable string }
+
 // testItemRefs collects the item refs of a test and its sections.
 type testItemRefs struct {
 	// items maps an identifier to the item file it refers to, or to "" when
 	// it refers to different files.
 	items map[string]string
+	// mapped are the names the item refs map variables of their items to.
+	mapped map[mappedVariable]bool
 	// identifiers are the identifiers, once each, in the order they were
 	// found.
 	identifiers []string
@@ -551,7 +643,7 @@ func (r *testItemRefs) add(identifier string, site itemRefSite) {
 // these documents, the sections included more than once, and the sections
 // that include themselves.
 func (c *refChecker) testItems(test string) testItemRefs {
-	found := testItemRefs{items: map[string]string{}, first: map[string]itemRefSite{}, reported: map[string]bool{}}
+	found := testItemRefs{items: map[string]string{}, mapped: map[mappedVariable]bool{}, first: map[string]itemRefSite{}, reported: map[string]bool{}}
 	// A document in the queue comes with the documents that include it,
 	// from test down. One that is among them includes itself, which is not
 	// being included more than once: sectionCycles finds those.
@@ -591,6 +683,9 @@ func (c *refChecker) testItems(test string) testItemRefs {
 				return found
 			}
 			found.add(site.identifier, itemRefSite{doc: doc, target: site.target})
+			for _, m := range site.mappings {
+				found.mapped[mappedVariable{site.identifier, m.Target}] = true
+			}
 		}
 		for _, target := range c.sections(doc) {
 			queue = append(queue, &inclusion{doc: target, by: in})
@@ -601,7 +696,10 @@ func (c *refChecker) testItems(test string) testItemRefs {
 }
 
 // itemSite is an item ref of a document, and the item file it refers to.
-type itemSite struct{ identifier, target string }
+type itemSite struct {
+	identifier, target string
+	mappings           []VariableMapping
+}
 
 // itemSites returns the item refs of a document that refer to a path in the
 // package.
@@ -612,7 +710,7 @@ func (c *refChecker) itemSites(doc string) []itemSite {
 	var out []itemSite
 	for _, ir := range c.p.Documents[doc].Refs.ItemRefs {
 		if target, local, inside := resolve(doc, ir.Href); local && inside {
-			out = append(out, itemSite{ir.Identifier, target})
+			out = append(out, itemSite{ir.Identifier, target, ir.Mappings})
 		}
 	}
 	if c.sites == nil {

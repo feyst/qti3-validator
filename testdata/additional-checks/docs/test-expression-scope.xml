@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<qti-assessment-item xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" xmlns:xi="http://www.w3.org/2001/XInclude" identifier="test-expression-scope" title="test-expression-scope" adaptive="false" time-dependent="false">
+  <qti-outcome-declaration identifier="N" cardinality="single" base-type="integer"/>
+  <qti-template-declaration identifier="M" cardinality="single" base-type="integer"/>
+  <qti-item-body>
+<p>x</p>
+  </qti-item-body>
+  <qti-template-processing><qti-set-template-value identifier="M"><qti-container-size><qti-test-variables variable-identifier="SCORE"/></qti-container-size></qti-set-template-value><qti-set-template-value identifier="M"><qti-container-size><qti-outcome-maximum outcome-identifier="SCORE"/></qti-container-size></qti-set-template-value></qti-template-processing>
+  <qti-response-processing><qti-set-outcome-value identifier="N"><qti-number-correct/></qti-set-outcome-value><qti-set-outcome-value identifier="N"><qti-number-incorrect/></qti-set-outcome-value><qti-set-outcome-value identifier="N"><qti-number-presented/></qti-set-outcome-value><qti-set-outcome-value identifier="N"><qti-number-responded/></qti-set-outcome-value><qti-set-outcome-value identifier="N"><qti-number-selected/></qti-set-outcome-value></qti-response-processing>
+</qti-assessment-item>

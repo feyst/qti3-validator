@@ -160,6 +160,22 @@ func (s *ReferenceSink) AddItemRef(r ItemRef) {
 	}
 }
 
+// AddMapping adds a variable mapping of the last item reference.
+func (s *ReferenceSink) AddMapping(m VariableMapping) {
+	if n := len(s.Refs.ItemRefs); n > 0 && s.take(variableRefBytes, m.Source, m.Target) {
+		last := &s.Refs.ItemRefs[n-1]
+		last.Mappings = append(last.Mappings, m)
+	}
+}
+
+// AddDefault adds a template default of the last item reference.
+func (s *ReferenceSink) AddDefault(d TemplateDefault) {
+	if n := len(s.Refs.ItemRefs); n > 0 && s.take(variableRefBytes, d.Template) {
+		last := &s.Refs.ItemRefs[n-1]
+		last.Defaults = append(last.Defaults, d)
+	}
+}
+
 // AddVariableRef adds a reference to a variable of an item.
 func (s *ReferenceSink) AddVariableRef(r VariableRef) {
 	if s.take(variableRefBytes, r.Item, r.Variable) {
@@ -171,5 +187,12 @@ func (s *ReferenceSink) AddVariableRef(r VariableRef) {
 func (s *ReferenceSink) AddDeclared(identifier string) {
 	if s.take(declaredBytes, identifier) {
 		s.Refs.Declared = append(s.Refs.Declared, identifier)
+	}
+}
+
+// AddTemplate adds the identifier of a declared template variable.
+func (s *ReferenceSink) AddTemplate(identifier string) {
+	if s.take(declaredBytes, identifier) {
+		s.Refs.Templates = append(s.Refs.Templates, identifier)
 	}
 }

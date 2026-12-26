@@ -75,14 +75,17 @@ func (Reader) ReadReferences(ctx context.Context, data []byte, sink *qti.Referen
 
 // reader collects the references of one document.
 type reader struct {
-	sink     *qti.ReferenceSink
-	root     xml.Name
-	open     []xml.Name    // the elements around the current one
-	bases    qti.BaseStack // xml:base of the enclosing manifest elements
-	inCard   bool          // inside qti-file-href, whose text is the reference
-	cardLine int
-	cardCol  int
-	cardText strings.Builder
+	sink  *qti.ReferenceSink
+	root  xml.Name
+	open  []xml.Name    // the elements around the current one
+	bases qti.BaseStack // xml:base of the enclosing manifest elements
+	// simultaneous is whether the current test part has submission-mode
+	// simultaneous.
+	simultaneous bool
+	inCard       bool // inside qti-file-href, whose text is the reference
+	cardLine     int
+	cardCol      int
+	cardText     strings.Builder
 }
 
 func (r *reader) start(t xml.StartElement, line, col int) {
@@ -116,7 +119,7 @@ func (r *reader) start(t xml.StartElement, line, col int) {
 			}
 		}
 	case qti.NamespaceASI:
-		readASI(r.sink, t, r.root, line, col, add)
+		r.readASI(t, line, col, add)
 		if t.Name.Local == "qti-file-href" {
 			r.inCard, r.cardLine, r.cardCol = true, line, col
 			r.cardText.Reset()
@@ -161,11 +164,25 @@ func (r *reader) end(t xml.EndElement) {
 }
 
 // readASI reads the references of an element in the QTI namespace.
-func readASI(sink *qti.ReferenceSink, t xml.StartElement, root xml.Name, line, col int, add func(qti.RefKind, string)) {
+func (r *reader) readASI(t xml.StartElement, line, col int, add func(qti.RefKind, string)) {
+	sink, root := r.sink, r.root
 	switch name := t.Name.Local; name {
 	case "qti-assessment-item-ref":
 		add(qti.RefItem, attr(t, "", "href"))
-		sink.AddItemRef(qti.ItemRef{Identifier: attr(t, "", "identifier"), Href: attr(t, "", "href")})
+		sink.AddItemRef(qti.ItemRef{
+			Identifier: identifier(t, "identifier"), Href: attr(t, "", "href"), Simultaneous: r.simultaneous, Line: line, Column: col,
+		})
+	case "qti-assessment-item":
+		adaptive := strings.TrimSpace(attr(t, "", "adaptive"))
+		sink.Refs.Adaptive = adaptive == "true" || adaptive == "1"
+	case "qti-test-part":
+		r.simultaneous = identifier(t, "submission-mode") == "simultaneous"
+	case "qti-variable-mapping":
+		sink.AddMapping(qti.VariableMapping{
+			Source: identifier(t, "source-identifier"), Target: identifier(t, "target-identifier"), Line: line, Column: col,
+		})
+	case "qti-template-default":
+		sink.AddDefault(qti.TemplateDefault{Template: identifier(t, "template-identifier"), Line: line, Column: col})
 	case "qti-assessment-section-ref":
 		add(qti.RefSection, attr(t, "", "href"))
 	case "qti-assessment-stimulus-ref":
@@ -188,13 +205,16 @@ func readASI(sink *qti.ReferenceSink, t xml.StartElement, root xml.Name, line, c
 			})
 		}
 	case "qti-response-declaration", "qti-outcome-declaration", "qti-template-declaration", "qti-context-declaration":
-		if root.Local == "qti-assessment-item" {
-			sink.AddDeclared(attr(t, "", "identifier"))
+		if root.Local == "qti-assessment-item" || root.Local == "qti-assessment-test" {
+			sink.AddDeclared(identifier(t, "identifier"))
+			if name == "qti-template-declaration" {
+				sink.AddTemplate(identifier(t, "identifier"))
+			}
 		}
 	case "qti-variable":
 		if root.Local == "qti-assessment-test" {
-			if item, variable, ok := strings.Cut(attr(t, "", "identifier"), "."); ok {
-				sink.AddVariableRef(qti.VariableRef{Item: item, Variable: variable, Line: line, Column: col})
+			if item, variable, ok := strings.Cut(identifier(t, "identifier"), "."); ok {
+				sink.AddVariableRef(qti.VariableRef{Item: item, Variable: withoutInstance(variable), Line: line, Column: col})
 			}
 		}
 	default:
@@ -202,6 +222,23 @@ func readASI(sink *qti.ReferenceSink, t xml.StartElement, root xml.Name, line, c
 			add(qti.RefAsset, attr(t, "", a))
 		}
 	}
+}
+
+// identifier returns the value of an attribute whose type ignores the
+// white space around it.
+func identifier(t xml.StartElement, name string) string {
+	return strings.TrimSpace(attr(t, "", name))
+}
+
+// withoutInstance returns the variable of "Q01.2.SCORE", the name in a test
+// of a variable of the second instance of item Q01, without the "2.": an
+// item may be selected more than once.
+func withoutInstance(variable string) string {
+	n, rest, ok := strings.Cut(variable, ".")
+	if ok && n != "" && strings.Trim(n, "0123456789") == "" {
+		return rest
+	}
+	return variable
 }
 
 func attr(t xml.StartElement, space, local string) string {

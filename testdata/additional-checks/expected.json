@@ -1,4 +1,12 @@
 {
+ "bounds-ordered.xml": [
+  "[warning] Outcome variable 'O' has normal-minimum 2, which is more than its normal-maximum 1.",
+  "[warning] qti-any-n has min 2, which is more than its max 1.",
+  "[warning] qti-extended-text-interaction has min-strings 3, which is more than its max-strings 2.",
+  "[warning] qti-mapping of 'R1' has lower-bound 2, which is more than its upper-bound 1.",
+  "[warning] qti-random-float has min 1, which is more than its max 0.5.",
+  "[warning] qti-random-integer has min 9, which is more than its max 1."
+ ],
  "branch-target-edges.xml": [
   "Branch rule target 'BAD_DESCENDANT' is not an item or section later in the same test part, nor EXIT_SECTION, EXIT_TESTPART or EXIT_TEST.",
   "Branch rule target 'BAD_EARLIER' is not an item or section later in the same test part, nor EXIT_SECTION, EXIT_TESTPART or EXIT_TEST.",
@@ -35,27 +43,82 @@
   "[warning] The correct response of 'RESPONSE' names 'Z', which is not a choice of its interaction.",
   "[warning] The mapping of 'RESPONSE' has key 'Y', which is not a choice of its interaction."
  ],
+ "completion-status-location.xml": [],
+ "completion-status-set.xml": [
+  "[warning] The item is adaptive, but its response processing never sets completionStatus, so it never tells that the item is completed."
+ ],
+ "completion-status-template.xml": [],
  "correct-response-declared.xml": [
   "[warning] qti-correct uses the correct response of 'RESPONSE', which has none, so it is always NULL."
  ],
  "correct-response-is-null.xml": [
   "[warning] qti-correct uses the correct response of 'RESPONSE2', which has none, so it is always NULL."
  ],
+ "correct-response-possible.xml": [
+  "[warning] The correct response of 'D1' has 2 values, but qti-match-interaction allows at most 1.",
+  "[warning] The correct response of 'O1' has 2 values, but qti-order-interaction has 3 choices, which must all be ordered.",
+  "[warning] The correct response of 'O5' has 2 values, but qti-order-interaction requires at least 3.",
+  "[warning] The correct response of 'R1' has 3 values, but qti-choice-interaction allows at most 2.",
+  "[warning] The correct response of 'R3' has 1 values, but qti-choice-interaction requires at least 2.",
+  "[warning] The correct response of 'R5' names '', which is not a choice of its interaction.",
+  "[warning] The correct response of 'R6' has 3 values, but qti-order-interaction allows at most 2.",
+  "[warning] The correct response of 'S1' is 11, which is outside the bounds of the slider, 1 to 10.",
+  "[warning] The correct response of 'S3' is 0.5, which is outside the bounds of the slider, 1 to 10.",
+  "[warning] The correct response of 'S6' is 10.7, which is outside the bounds of the slider, 1 to 10.5."
+ ],
+ "correct-response-replaced.xml": [],
  "identifier-unique.xml": [
   "Choice identifier 'A' is used by more than one choice in the same interaction.",
   "Choice identifier 'A' is used by more than one choice in the same interaction.",
   "Variable 'RESPONSE' is declared more than once.",
-  "Variable 'RESPONSE' is declared more than once."
+  "Variable 'RESPONSE' is declared more than once.",
+  "qti-choice-interaction is bound to response variable 'RESPONSE', to which another interaction is bound too.",
+  "qti-choice-interaction is bound to response variable 'RESPONSE', to which another interaction is bound too."
+ ],
+ "interaction-placement-adaptive.xml": [
+  "[warning] Outcome variable 'F' is declared but not used in response processing.",
+  "qti-text-entry-interaction is inside qti-modal-feedback, which must not contain interactions.",
+  "qti-text-entry-interaction is inside qti-rubric-block, which must not contain interactions.",
+  "qti-text-entry-interaction is inside qti-template-block, which must not contain interactions."
+ ],
+ "interaction-placement-test.xml": [
+  "qti-text-entry-interaction is inside qti-test-feedback, which must not contain interactions."
+ ],
+ "interaction-placement.xml": [
+  "qti-text-entry-interaction is inside qti-feedback-block, which must not contain interactions in an item that is not adaptive.",
+  "qti-text-entry-interaction is inside qti-feedback-inline, which must not contain interactions in an item that is not adaptive.",
+  "qti-text-entry-interaction is inside qti-modal-feedback, which must not contain interactions.",
+  "qti-text-entry-interaction is inside qti-rubric-block, which must not contain interactions.",
+  "qti-text-entry-interaction is inside qti-template-block, which must not contain interactions."
  ],
  "interaction-response-type.xml": [
   "qti-choice-interaction must be bound to a response variable with base-type identifier but 'R_STRING' has base-type string.",
+  "qti-extended-text-interaction is bound to response variable 'R_RECORD', to which another interaction is bound too.",
   "qti-order-interaction must be bound to a response variable with cardinality ordered but 'R_SINGLE' has cardinality single.",
+  "qti-text-entry-interaction is bound to response variable 'R_RECORD', to which another interaction is bound too.",
   "qti-text-entry-interaction must be bound to a response variable with cardinality single record but 'R_MULTIPLE' has cardinality multiple."
+ ],
+ "lookup-table-declared.xml": [
+  "qti-lookup-outcome-value sets 'UNDECLARED', which is not a declared outcome variable.",
+  "qti-lookup-outcome-value sets outcome variable 'NONE', which has no qti-match-table or qti-interpolation-table."
+ ],
+ "map-key-unique.xml": [
+  "[warning] The mapping of 'R1' has more than one qti-map-entry with key 'York'.",
+  "[warning] The mapping of 'R1' has more than one qti-map-entry with key 'York'.",
+  "[warning] The mapping of 'R4' has more than one qti-map-entry with key 'York'.",
+  "[warning] The mapping of 'R4' has more than one qti-map-entry with key 'York'."
  ],
  "mapping-declared.xml": [
   "qti-map-response uses response variable 'RESPONSE', which has no qti-mapping.",
   "qti-map-response-point uses response variable 'POINT', which must have base-type point and a qti-area-mapping.",
   "qti-map-response-point uses response variable 'RESPONSE', which must have base-type point and a qti-area-mapping."
+ ],
+ "max-choices-cardinality.xml": [
+  "[warning] qti-associate-interaction has max-associations 0, but its response variable 'A0' has cardinality single and holds one pair.",
+  "[warning] qti-choice-interaction has max-choices 0, but its response variable 'S0' has cardinality single and holds one choice.",
+  "[warning] qti-choice-interaction has max-choices 2, but its response variable 'S2' has cardinality single and holds one choice.",
+  "[warning] qti-match-interaction has max-associations 2, but its response variable 'D1' has cardinality single and holds one pair.",
+  "[warning] qti-select-point-interaction has max-choices 3, but its response variable 'P' has cardinality single and holds one choice."
  ],
  "min-choices-possible.xml": [
   "[warning] qti-choice-interaction requires at least 3 choices, but offers only 2.",
@@ -63,11 +126,48 @@
   "[warning] qti-hotspot-interaction requires at least 3 choices, but offers only 2.",
   "[warning] qti-hottext-interaction requires at least 2 choices, but offers only 1.",
   "[warning] qti-inline-choice-interaction requires at least 2 choices, but offers only 1.",
-  "[warning] qti-order-interaction requires at least 4 choices, but offers only 3."
+  "[warning] qti-order-interaction requires at least 4 choices, but offers only 3.",
+  "qti-choice-interaction is bound to response variable 'R1', to which another interaction is bound too.",
+  "qti-choice-interaction is bound to response variable 'R1', to which another interaction is bound too.",
+  "qti-choice-interaction is bound to response variable 'R1', to which another interaction is bound too.",
+  "qti-choice-interaction is bound to response variable 'R1', to which another interaction is bound too.",
+  "qti-choice-interaction is bound to response variable 'R1', to which another interaction is bound too.",
+  "qti-graphic-order-interaction is bound to response variable 'R2', to which another interaction is bound too.",
+  "qti-hotspot-interaction is bound to response variable 'R1', to which another interaction is bound too.",
+  "qti-hotspot-interaction is bound to response variable 'R1', to which another interaction is bound too.",
+  "qti-hottext-interaction is bound to response variable 'R1', to which another interaction is bound too.",
+  "qti-hottext-interaction is bound to response variable 'R1', to which another interaction is bound too.",
+  "qti-inline-choice-interaction is bound to response variable 'R3', to which another interaction is bound too.",
+  "qti-inline-choice-interaction is bound to response variable 'R3', to which another interaction is bound too.",
+  "qti-order-interaction is bound to response variable 'R2', to which another interaction is bound too.",
+  "qti-order-interaction is bound to response variable 'R2', to which another interaction is bound too."
+ ],
+ "navigation-rule-ignored.xml": [
+  "[warning] qti-branch-rule of 'FI' is ignored, as its test part has navigation-mode nonlinear.",
+  "[warning] qti-pre-condition of 'FS' is ignored, as its test part has navigation-mode nonlinear."
+ ],
+ "outcome-type-valid.xml": [],
+ "outcome-type.xml": [
+  "[warning] Outcome variable 'MAXSCORE' has base-type integer, but should be a float.",
+  "[warning] Outcome variable 'PASSED' has base-type identifier, but should be a boolean.",
+  "[warning] Outcome variable 'SCORE' has base-type integer, but should be a float."
+ ],
+ "pair-direction.xml": [
+  "[warning] The correct response of 'D1' has the pair 'Y B' the wrong way around: in qti-match-interaction a pair goes from the first set to the second.",
+  "[warning] The correct response of 'G1' has the pair 'G1 W1' the wrong way around: in qti-gap-match-interaction a pair goes from the choice to the gap.",
+  "[warning] The correct response of 'H' has the pair 'H1 I1' the wrong way around: in qti-graphic-gap-match-interaction a pair goes from the choice to the gap.",
+  "[warning] The mapping of 'D1' has the pair 'X A' the wrong way around: in qti-match-interaction a pair goes from the first set to the second.",
+  "[warning] The mapping of 'G2' has the pair 'G1 W1' the wrong way around: in qti-gap-match-interaction a pair goes from the choice to the gap."
+ ],
+ "response-bound-once.xml": [
+  "qti-choice-interaction is bound to response variable 'R1', to which another interaction is bound too.",
+  "qti-choice-interaction is bound to response variable 'R1', to which another interaction is bound too."
  ],
  "response-declaration-exists.xml": [
+  "qti-choice-interaction is bound to response variable 'RESPONSE', to which another interaction is bound too.",
   "qti-text-entry-interaction has string-identifier 'ALSO_MISSING', which is not a declared response variable.",
-  "qti-text-entry-interaction is bound to 'MISSING', which is not a declared response variable."
+  "qti-text-entry-interaction is bound to 'MISSING', which is not a declared response variable.",
+  "qti-text-entry-interaction is bound to response variable 'RESPONSE', to which another interaction is bound too."
  ],
  "response-processing-empty-template.xml": [],
  "response-processing-imsglobal-url.xml": [
@@ -101,11 +201,25 @@
  "section-identifier-section-ref.xml": [
   "[warning] qti-variable weights 'I1.SCORE' by 'W9', but the item reference has no qti-weight with that identifier."
  ],
+ "selection-extension.xml": [],
+ "selection-possible.xml": [
+  "[warning] qti-time-limits has min-time 60, which is more than its max-time 30.",
+  "qti-selection selects 1 of the children of section 'S4', but 2 of them are required.",
+  "qti-selection selects 3 of the children of section 'S1', which has only 2."
+ ],
  "set-target-declared.xml": [
   "qti-set-correct-response sets 'NO_RESPONSE', which is not a declared response variable.",
   "qti-set-default-value sets 'NO_VARIABLE', which is not a declared response or outcome variable.",
   "qti-set-outcome-value sets 'NO_OUTCOME', which is not a declared outcome variable.",
   "qti-set-template-value sets 'NO_TEMPLATE', which is not a declared template variable."
+ ],
+ "shape-coords.xml": [
+  "[warning] qti-area-map-entry has shape rect, which takes 4 coordinates, but has 3: '1,1,1'.",
+  "[warning] qti-hotspot-choice has shape circle, which takes 3 coordinates, but has 4: '1,1,1,1'.",
+  "[warning] qti-hotspot-choice has shape ellipse, which takes 4 coordinates, but has 3: '1,1,2'.",
+  "[warning] qti-hotspot-choice has shape poly, which takes the two coordinates of three points or more, but has 4: '0,0,1,1'.",
+  "[warning] qti-hotspot-choice has shape rect, which takes 4 coordinates, but has 3: '0,0,1'.",
+  "[warning] qti-inside has shape circle, which takes 3 coordinates, but has 4: '1,1,1,1'."
  ],
  "show-hide-variable.xml": [
   "qti-feedback-inline refers to outcome variable 'SCORE', which must have base-type identifier and single or multiple cardinality.",
@@ -113,11 +227,26 @@
   "qti-simple-choice refers to 'NO_TEMPLATE', which is not a declared template variable.",
   "qti-simple-choice refers to template variable 'NUMBER', which must have base-type identifier and single or multiple cardinality."
  ],
+ "single-value.xml": [
+  "[warning] qti-correct-response of 'R1' has 2 values, but the variable has cardinality single.",
+  "[warning] qti-default-value of 'O1' has 2 values, but the variable has cardinality single.",
+  "[warning] qti-default-value of 'T' has 2 values, but the variable has cardinality single."
+ ],
  "template-processing-scope.xml": [
   "Template processing must not use the value of response or outcome variable 'RESPONSE'.",
   "Template processing must not use the value of response or outcome variable 'SCORE'.",
   "Template processing must not use the value of response or outcome variable 'numAttempts'.",
   "qti-map-response uses response variable 'RESPONSE', which has no qti-mapping."
+ ],
+ "test-expression-scope.xml": [
+  "qti-number-correct is about the items of a test, so it must not be used in an item.",
+  "qti-number-incorrect is about the items of a test, so it must not be used in an item.",
+  "qti-number-presented is about the items of a test, so it must not be used in an item.",
+  "qti-number-responded is about the items of a test, so it must not be used in an item.",
+  "qti-number-selected is about the items of a test, so it must not be used in an item.",
+  "qti-outcome-maximum is about the items of a test, so it must not be used in an item.",
+  "qti-outcome-maximum refers to 'SCORE', which is not a declared outcome variable.",
+  "qti-test-variables is about the items of a test, so it must not be used in an item."
  ],
  "test-identifier-unique.xml": [
   "Identifier 'I1' is used by more than one test part, section or item reference in the test.",
@@ -127,6 +256,16 @@
  ],
  "test-item-variable.xml": [
   "qti-variable refers to 'I9.SCORE', but the test has no item reference, section or test part 'I9'."
+ ],
+ "variable-declared-operands-builtin.xml": [
+  "qti-random-float takes its max from 'NONE', which is not a declared variable."
+ ],
+ "variable-declared-operands.xml": [
+  "qti-any-n takes its min from 'NONE', which is not a declared variable.",
+  "qti-index takes its number from 'NONE', which is not a declared variable.",
+  "qti-random-integer takes its max from 'NOMAX', which is not a declared variable.",
+  "qti-repeat takes its number from 'NONE', which is not a declared variable.",
+  "qti-round-to takes its number from 'NONE', which is not a declared variable."
  ],
  "variable-declared-test.xml": [
   "qti-variable refers to 'NOT_IN_TEST', which is not a variable declared in the test."

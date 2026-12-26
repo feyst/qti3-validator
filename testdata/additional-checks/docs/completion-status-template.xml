@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<qti-assessment-item xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" xmlns:xi="http://www.w3.org/2001/XInclude" identifier="completion-status-template" title="completion-status-template" adaptive="1" time-dependent="false">
+  <qti-outcome-declaration identifier="SCORE" cardinality="single" base-type="float"/>
+  <qti-item-body>
+<p>x</p>
+  </qti-item-body>
+  <qti-response-processing template="https://example.com/adaptive.xml" template-location="adaptive.xml"/>
+</qti-assessment-item>
