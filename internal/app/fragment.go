@@ -33,7 +33,8 @@ func unsupportedDocument(res qti.DocumentResult) bool {
 //     that are like the places where the documents of the package include
 //     it, which are in included, and otherwise all of them (checkInContexts);
 //   - a root that none of those elements allows is not checked, which a
-//     warning says. docs/report.md lists both kinds.
+//     warning says. No QTI version has such a root now; one that is added
+//     later may.
 //
 // An IDREF without its ID is no error: the ID may be in the document that
 // includes the fragment. XIncludes are not resolved, and the Schematron
@@ -323,6 +324,25 @@ const (
 	contextRubricBlock   = `<c:qti-rubric-block view="candidate" use="instructions">`
 	contextTemplateBlock = `<c:qti-template-block template-identifier="TEMPLATE" identifier="template" show-hide="show">`
 	contextSectionRoot   = `<c:qti-assessment-section xmlns:c="` + qti.NamespaceASI + `" identifier="section" title="section" visible="true">`
+
+	// The id of a catalog is an xs:ID, so it must not be one a fragment has.
+	contextCatalogs     = contextItem + `<c:qti-catalog-info>`
+	contextCatalogsEnd  = `</c:qti-catalog-info>` + contextItemEnd
+	contextCard         = contextCatalogs + `<c:qti-catalog id="` + contextPrefix + `"><c:qti-card support="braille">`
+	contextCardEnd      = `</c:qti-card></c:qti-catalog>` + contextCatalogsEnd
+	contextMaterials    = contextItem + `<c:qti-companion-materials-info>`
+	contextMaterialsEnd = `</c:qti-companion-materials-info>` + contextItemEnd
+
+	contextCalculator    = contextMaterials + `<c:qti-calculator>`
+	contextCalculatorEnd = `</c:qti-calculator>` + contextMaterialsEnd
+	contextRule          = contextMaterials + `<c:qti-rule><c:qti-description/>`
+	contextRuleEnd       = `</c:qti-rule>` + contextMaterialsEnd
+	contextProtractor    = contextMaterials + `<c:qti-protractor><c:qti-description/>`
+	contextProtractorEnd = `</c:qti-protractor>` + contextMaterialsEnd
+	contextMinimumLength = `<c:qti-minimum-length>0</c:qti-minimum-length>`
+
+	contextCustom    = contextBody + `<c:qti-portable-custom-interaction response-identifier="RESPONSE" custom-interaction-type-identifier="urn:fragment">`
+	contextCustomEnd = `</c:qti-portable-custom-interaction>` + contextBodyEnd
 )
 
 // fragmentContexts are the places a fragment is validated in: every one
@@ -336,8 +356,12 @@ const (
 // Most elements have one type wherever they stand. The ones the schema
 // declares with more than one type (SchemaElements.ManyTyped) are another
 // type in another context, so those have a context for each of their types:
-// qti-rubric-block, qti-content-body, qti-feedback-block, qti-template-block
-// and qti-template-inline.
+// qti-rubric-block, qti-content-body, qti-feedback-block, qti-template-block,
+// qti-template-inline, qti-file-href, qti-minor-increment and
+// qti-major-increment.
+//
+// Together they allow every element of QTI 3.0.0 and 3.0.1 that is not a
+// global one, which TestFragmentEveryElement checks.
 var fragmentContexts = []fragmentContext{
 	// Outcome rules, such as qti-outcome-condition.
 	{open: `<c:qti-outcome-processing xmlns:c="` + qti.NamespaceASI + `">`, close: `</c:qti-outcome-processing>`},
@@ -403,8 +427,8 @@ var fragmentContexts = []fragmentContext{
 	{open: contextTest + contextPart, close: contextSection + `</c:qti-assessment-section></c:qti-test-part>` + contextTestEnd},
 	// The choices of the other interactions: qti-simple-associable-choice,
 	// qti-simple-match-set (the first of the two a match interaction has),
-	// qti-gap-text and qti-gap-img, qti-inline-choice, qti-hotspot-choice
-	// and qti-associable-hotspot.
+	// qti-gap-text and qti-gap-img, qti-inline-choice and the qti-label
+	// before it, qti-hotspot-choice and qti-associable-hotspot.
 	{
 		open:  contextBody + `<c:qti-associate-interaction response-identifier="RESPONSE">`,
 		close: `</c:qti-associate-interaction>` + contextBodyEnd,
@@ -420,7 +444,7 @@ var fragmentContexts = []fragmentContext{
 	},
 	{
 		open:  contextBody + `<c:p><c:qti-inline-choice-interaction response-identifier="RESPONSE">`,
-		close: `</c:qti-inline-choice-interaction></c:p>` + contextBodyEnd,
+		close: `<c:qti-inline-choice identifier="choice"/></c:qti-inline-choice-interaction></c:p>` + contextBodyEnd,
 	},
 	{
 		open:  contextBody + `<c:qti-hotspot-interaction response-identifier="RESPONSE"><c:img src="image.png" alt=""/>`,
@@ -487,6 +511,86 @@ var fragmentContexts = []fragmentContext{
 	{
 		open:  contextBody + contextTemplateBlock + `<c:qti-content-body>`,
 		close: `</c:qti-content-body></c:qti-template-block>` + contextBodyEnd,
+	},
+	// A catalog and its parts: qti-catalog, qti-card, qti-card-entry, and
+	// qti-html-content and the qti-file-href of a card.
+	{open: contextCatalogs, close: contextCatalogsEnd},
+	{open: contextCatalogs + `<c:qti-catalog id="` + contextPrefix + `">`, close: `</c:qti-catalog>` + contextCatalogsEnd},
+	{open: contextCard, close: contextCardEnd},
+	{open: contextCard + `<c:qti-card-entry>`, close: `</c:qti-card-entry>` + contextCardEnd},
+	// The companion materials, such as qti-calculator and qti-rule.
+	{open: contextMaterials, close: contextMaterialsEnd},
+	// A digital material: its qti-file-href, which is another type than that
+	// of a card, and its qti-resource-icon.
+	{
+		open:  contextMaterials + `<c:qti-digital-material>`,
+		close: `</c:qti-digital-material>` + contextMaterialsEnd,
+	},
+	{
+		open:  contextMaterials + `<c:qti-digital-material><c:qti-file-href/>`,
+		close: `</c:qti-digital-material>` + contextMaterialsEnd,
+	},
+	// The parts of a calculator: qti-calculator-type, qti-description, which
+	// is the same type in a rule and a protractor, and qti-calculator-info.
+	{open: contextCalculator, close: `<c:qti-description/>` + contextCalculatorEnd},
+	{open: contextCalculator + `<c:qti-calculator-type>basic</c:qti-calculator-type>`, close: contextCalculatorEnd},
+	{
+		open:  contextCalculator + `<c:qti-calculator-type>basic</c:qti-calculator-type><c:qti-description/>`,
+		close: contextCalculatorEnd,
+	},
+	// The system of units of a rule and of a protractor, and their parts.
+	// The increments are another type in each of the four.
+	{open: contextRule, close: contextRuleEnd},
+	{
+		open:  contextRule + `<c:qti-rule-system-si>`,
+		close: `<c:qti-major-increment unit="Meter">1</c:qti-major-increment></c:qti-rule-system-si>` + contextRuleEnd,
+	},
+	{
+		open:  contextRule + `<c:qti-rule-system-si>` + contextMinimumLength,
+		close: `<c:qti-major-increment unit="Meter">1</c:qti-major-increment></c:qti-rule-system-si>` + contextRuleEnd,
+	},
+	{open: contextRule + `<c:qti-rule-system-si>` + contextMinimumLength, close: `</c:qti-rule-system-si>` + contextRuleEnd},
+	{
+		open:  contextRule + `<c:qti-rule-system-us>` + contextMinimumLength,
+		close: `<c:qti-major-increment unit="Inch">1</c:qti-major-increment></c:qti-rule-system-us>` + contextRuleEnd,
+	},
+	{open: contextRule + `<c:qti-rule-system-us>` + contextMinimumLength, close: `</c:qti-rule-system-us>` + contextRuleEnd},
+	{open: contextProtractor, close: contextProtractorEnd},
+	{
+		open:  contextProtractor + `<c:qti-increment-si>`,
+		close: `<c:qti-major-increment unit="Radian">1</c:qti-major-increment></c:qti-increment-si>` + contextProtractorEnd,
+	},
+	{open: contextProtractor + `<c:qti-increment-si>`, close: `</c:qti-increment-si>` + contextProtractorEnd},
+	{
+		open:  contextProtractor + `<c:qti-increment-us>`,
+		close: `<c:qti-major-increment unit="Degree">1</c:qti-major-increment></c:qti-increment-us>` + contextProtractorEnd,
+	},
+	{open: contextProtractor + `<c:qti-increment-us>`, close: `</c:qti-increment-us>` + contextProtractorEnd},
+	// The parts of a portable custom interaction: qti-interaction-modules and
+	// its qti-interaction-module, qti-interaction-markup, and the variables
+	// after it.
+	{open: contextCustom, close: `<c:qti-interaction-markup/>` + contextCustomEnd},
+	{
+		open:  contextCustom + `<c:qti-interaction-modules>`,
+		close: `</c:qti-interaction-modules><c:qti-interaction-markup/>` + contextCustomEnd,
+	},
+	{open: contextCustom, close: contextCustomEnd},
+	{open: contextCustom + `<c:qti-interaction-markup/>`, close: contextCustomEnd},
+	// The parts of an adaptive section: the engine, and what follows it.
+	{
+		open:  contextSectionRoot + `<c:qti-adaptive-selection>`,
+		close: `</c:qti-adaptive-selection></c:qti-assessment-section>`,
+	},
+	{
+		open:  contextSectionRoot + `<c:qti-adaptive-selection><c:qti-adaptive-engine-ref identifier="engine" href="engine"/>`,
+		close: `</c:qti-adaptive-selection></c:qti-assessment-section>`,
+	},
+	// The param of an object, and the interaction of a
+	// qti-position-object-stage.
+	{open: `<c:object xmlns:c="` + qti.NamespaceASI + `" data="object" type="text/html">`, close: `</c:object>`},
+	{
+		open:  contextBody + `<c:qti-position-object-stage><c:img src="image.png" alt=""/>`,
+		close: `</c:qti-position-object-stage>` + contextBodyEnd,
 	},
 }
 
