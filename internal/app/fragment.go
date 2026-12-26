@@ -681,6 +681,8 @@ func (c fragmentContext) check(ctx context.Context, schema SchemaChecker, docTyp
 		if rest, ok := strings.CutPrefix(e.Path, c.path+"/"); ok {
 			e.Path = "/" + rest
 		}
+		// The message of a duplicate ID names the place of the first one.
+		e.Message = strings.ReplaceAll(e.Message, "first seen at "+c.path+"/", "first seen at /")
 		if e.Line == at.line && e.Column >= at.column+len(c.open) {
 			e.Column -= len(c.open)
 		}

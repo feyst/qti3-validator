@@ -304,6 +304,15 @@ func TestFragmentFindingLocation(t *testing.T) {
 	}
 }
 
+// The message of a duplicate ID names the place of the first one as it is in
+// the fragment, without the elements put around it.
+func TestFragmentDuplicateID(t *testing.T) {
+	f, _ := fragmentResult(t, `<qti-card`+asi+` support="braille"><qti-html-content><p id="a"/><p id="a"/></qti-html-content></qti-card>`)
+	if len(f.Errors) != 1 || !strings.Contains(f.Errors[0].Message, "first seen at /qti-card/qti-html-content/p") {
+		t.Errorf("got %+v", f.Errors)
+	}
+}
+
 // In a fragment an IDREF without its ID is no error: the ID may be in the
 // document that includes it. In a whole document it stays one.
 func TestFragmentUnresolvedIDRef(t *testing.T) {

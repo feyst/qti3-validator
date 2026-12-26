@@ -203,11 +203,11 @@ in:
 | `qti-file-href` | 2 | `qti-card`, `qti-card-entry` (`mime-type` is required); `qti-digital-material` (no attributes) |
 | `qti-minor-increment`, `qti-major-increment` | 4 | `qti-rule-system-si`, `qti-rule-system-us`, `qti-increment-si`, `qti-increment-us`, each with its own units |
 
-The schema does not allow `xi:include` in all of these elements: not next
-to a `qti-content-body`, nor in a catalog, companion materials, the parts of a
-portable custom interaction other than its markup, or an adaptive section.
-A fragment with a root from those is normally one that no document
-includes. In QTI 3.0.0 and 3.0.1, 47 roots may stand in more than one of
+The schema does not allow `xi:include` in all of these elements. It allows
+none next to a `qti-content-body`, for example, nor in a catalog, a
+`qti-calculator` or an adaptive section. A fragment with a root from such a
+place is normally one that no document includes.
+In QTI 3.0.0 and 3.0.1, 47 roots may stand in more than one of
 the elements above; apart from these eight they are the same type in each,
 such as a `qti-choice-interaction` in a `qti-item-body` or a `div`.
 
