@@ -15,6 +15,7 @@ import (
 type fakeMemory struct {
 	limit int64
 	held  int64
+	kept  int64   // the most that was kept between documents
 	calls []int64 // what was reserved, in order; 0 is a release
 	// noRoom makes TryReserve find no room for more, so the validation has
 	// to wait, with Reserve; waitErr is what waiting then ends in.
@@ -24,6 +25,13 @@ type fakeMemory struct {
 }
 
 func (m *fakeMemory) Limit() int64 { return m.limit }
+
+func (m *fakeMemory) KeepLimit() int64 { return 1 << 20 }
+
+func (m *fakeMemory) Keep(n int64) bool {
+	m.kept = max(m.kept, n)
+	return n <= m.KeepLimit()
+}
 
 func (m *fakeMemory) TryReserve(n int64) bool {
 	if n > m.held && (m.noRoom || n > m.limit) {

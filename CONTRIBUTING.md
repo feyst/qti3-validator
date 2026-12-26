@@ -266,6 +266,14 @@ How the engine is checked:
   attempts. A new check, or a new kind of finding, gets a generator there.
   `SCALING='^rules/' go test -v -run ValidationScalesLinearly
   ./internal/bootstrap` runs a part of it and prints the table.
+- **Hostile input:** `TestHostileInputStaysWithinItsMemory` in
+  `internal/bootstrap` validates documents and packages made to take far
+  more memory than their size, by other means than their number of nodes, and
+  holds what the heap takes to what the validation reserved. Each of them
+  once ended the service in a container of 256 MiB. `FuzzValidate` beside it
+  looks for input that makes the validator panic, fail inside or exceed its
+  limits on findings; `go test` runs it on its seeds only:
+  `go test -run '^$' -fuzz FuzzValidate -fuzztime 5m ./internal/bootstrap`.
 - **Own rules:** `rules/qti3-additional-checks.sch` is compiled with the
   embedded rules. On the 4528 well-formed documents of the public corpora the
   engine gives the same 2339 messages as the reference implementation. The

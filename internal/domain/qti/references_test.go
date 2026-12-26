@@ -40,6 +40,22 @@ func ref(kind RefKind, href string) Reference {
 	return Reference{Kind: kind, Href: href, Element: "e", Line: 3}
 }
 
+// checkAll checks the references of a package without a limit.
+func checkAll(t *testing.T, p PackageContents) []ReferenceFinding {
+	t.Helper()
+	return checkUpTo(t, p, 0)
+}
+
+func checkUpTo(t *testing.T, p PackageContents, maxFindings int) []ReferenceFinding {
+	t.Helper()
+	var findings []ReferenceFinding
+	err := CheckReferences(t.Context(), p, maxFindings, func(f ReferenceFinding) { findings = append(findings, f) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return findings
+}
+
 func checks(findings []ReferenceFinding) []string {
 	var out []string
 	for _, f := range findings {
@@ -84,7 +100,7 @@ func TestCheckReferences(t *testing.T) {
 			"stimuli/s.xml": {Schema: "qti-assessment-stimulus"},
 		},
 	}
-	got := checks(CheckReferences(p))
+	got := checks(checkAll(t, p))
 	want := []string{
 		"imsmanifest.xml manifest-file-exists",
 		"items/a.xml asset-exists",                     // img/y.png
@@ -134,7 +150,7 @@ func TestItemRefsAgainstItems(t *testing.T) {
 		},
 	}
 	var got []string
-	for _, f := range CheckReferences(p) {
+	for _, f := range checkAll(t, p) {
 		got = append(got, fmt.Sprintf("%s %d", f.Rule, f.Line))
 	}
 	want := []string{"item-ref-variable-declared 7", "item-ref-variable-declared 8", "item-ref-variable-declared 9", "adaptive-item-simultaneous 10", "test-item-variable-declared 12"}
@@ -179,7 +195,7 @@ func TestCheckVariablesPerTest(t *testing.T) {
 		},
 	}
 	var got []string
-	for _, f := range CheckReferences(p) {
+	for _, f := range checkAll(t, p) {
 		if f.Rule == CheckTestItemVariable {
 			got = append(got, f.File+": "+f.Message)
 		}
@@ -247,7 +263,7 @@ func TestItemRefIdentifierUniqueAcrossDocuments(t *testing.T) {
 		},
 	}
 	var got []string
-	for _, f := range CheckReferences(p) {
+	for _, f := range checkAll(t, p) {
 		if f.Warning {
 			t.Errorf("warning: %+v", f)
 		}
@@ -283,7 +299,7 @@ func TestItemRefIdentifierUniqueNotOnSections(t *testing.T) {
 		},
 	}
 	want := []string{"s0.xml " + CheckTestItemVariable, "test.xml " + CheckItemRefUnique}
-	if got := checks(CheckReferences(p)); !slices.Equal(got, want) {
+	if got := checks(checkAll(t, p)); !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
@@ -328,7 +344,7 @@ func TestItemRefIdentifierUniqueSectionIncludedTwice(t *testing.T) {
 				}
 			}
 			var got []string
-			for _, f := range CheckReferences(p) {
+			for _, f := range checkAll(t, p) {
 				if f.Rule != CheckItemRefUnique || f.Warning {
 					t.Errorf("unexpected: %+v", f)
 				}
@@ -392,7 +408,7 @@ func TestSectionRefCycle(t *testing.T) {
 				}
 			}
 			var got []string
-			for _, f := range CheckReferences(p) {
+			for _, f := range checkAll(t, p) {
 				if f.Warning {
 					t.Errorf("warning: %+v", f)
 				}

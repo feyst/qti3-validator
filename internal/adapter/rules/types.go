@@ -110,7 +110,7 @@ func (c *typeChecker) report(n *xpath.Node, check, format string, args ...any) {
 	}
 	c.findings = append(c.findings, app.RuleFinding{Finding: qti.Finding{
 		Code: qti.CodeValueType, Rule: check, Line: int(n.Line), Column: int(n.Column), Path: c.paths.Path(n),
-		Message: fmt.Sprintf(format, args...),
+		Message: qti.CutMessage(fmt.Sprintf(format, args...)),
 	}})
 }
 

@@ -27,7 +27,7 @@ func TestReadReferences(t *testing.T) {
   </qti-item-body>
   <qti-response-processing template-location="rp.xml"/>
 </qti-assessment-item>`
-	refs, err := Reader{}.ReadReferences([]byte(item))
+	refs, err := read(t, item)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestReadIncludeWithin(t *testing.T) {
   </qti-content-body></qti-rubric-block>
   ` + xi + `href="last.xml"/>
 </qti-assessment-section>`
-	refs, err := Reader{}.ReadReferences([]byte(section))
+	refs, err := read(t, section)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestReadManifestAndTest(t *testing.T) {
   <resource identifier="r" type="imsqti_item_xmlv3p0" href="a.xml" xml:base="items/"><file href="a.xml"/></resource>
   <resource identifier="w" type="webcontent" href="https://example.org/x"/>
 </resources></manifest>`
-	refs, err := Reader{}.ReadReferences([]byte(manifest))
+	refs, err := read(t, manifest)
 	if err != nil || len(refs.References) != 3 || refs.References[0].Href != "pkg/items/a.xml" ||
 		refs.References[1].Href != "pkg/items/a.xml" || refs.References[2].Href != "https://example.org/x" {
 		t.Fatalf("manifest: %+v, %v", refs.References, err)
@@ -123,7 +123,7 @@ func TestReadManifestAndTest(t *testing.T) {
   </qti-test-part>
   <qti-outcome-processing><qti-set-outcome-value identifier="T"><qti-variable identifier="A.SCORE"/><qti-variable identifier="A.2.SCORE"/><qti-variable identifier=" A.b.c "/></qti-set-outcome-value></qti-outcome-processing>
 </qti-assessment-test>`
-	refs, err = Reader{}.ReadReferences([]byte(test))
+	refs, err = read(t, test)
 	if err != nil || len(refs.ItemRefs) != 1 || refs.ItemRefs[0].Identifier != "A" || len(refs.References) != 2 ||
 		len(refs.VariableRefs) != 3 || refs.VariableRefs[0].Item != "A" || refs.VariableRefs[0].Variable != "SCORE" || refs.VariableRefs[0].Line != 11 {
 		t.Fatalf("test: %+v, %v", refs, err)
@@ -138,8 +138,16 @@ func TestReadManifestAndTest(t *testing.T) {
 	}
 
 	item := `<qti-assessment-item xmlns="` + qti.NamespaceASI + `" adaptive="true"><qti-outcome-declaration identifier="O"/><qti-template-declaration identifier="T"/></qti-assessment-item>`
-	refs, err = Reader{}.ReadReferences([]byte(item))
+	refs, err = read(t, item)
 	if err != nil || !refs.Adaptive || !slices.Equal(refs.Declared, []string{"O", "T"}) || !slices.Equal(refs.Templates, []string{"T"}) {
 		t.Fatalf("item: %+v, %v", refs, err)
 	}
+}
+
+// read returns every reference of a document.
+func read(t *testing.T, doc string) (qti.DocumentReferences, error) {
+	t.Helper()
+	var sink qti.ReferenceSink
+	err := Reader{}.ReadReferences(t.Context(), []byte(doc), &sink)
+	return sink.Refs, err
 }

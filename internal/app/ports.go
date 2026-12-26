@@ -100,9 +100,10 @@ type CustomType struct {
 }
 
 // ReferenceReader reads what a well-formed document refers to: other files
-// of its package, and for tests the variables of their items.
+// of its package, and for tests the variables of their items. It adds them to
+// sink, and stops when that is full or ctx is done.
 type ReferenceReader interface {
-	ReadReferences(data []byte) (qti.DocumentReferences, error)
+	ReadReferences(ctx context.Context, data []byte, sink *qti.ReferenceSink) error
 }
 
 // Archive is a package's container, a ZIP file.
@@ -123,11 +124,18 @@ type ArchiveEntry interface {
 // ArchiveOpener reads an archive's directory. An archive with more than
 // maxEntries entries is refused with ErrTooManyEntries, before its directory
 // is read into memory.
+// One with a directory of an absurd size is refused with
+// ErrDirectoryTooLarge.
 type ArchiveOpener func(r io.ReaderAt, size int64, maxEntries int) (Archive, error)
 
 // ErrTooManyEntries is returned by an ArchiveOpener for an archive with more
 // entries than allowed.
 var ErrTooManyEntries = errors.New("archive has too many entries")
+
+// ErrDirectoryTooLarge is returned by an ArchiveOpener for an archive whose
+// directory, the names of its entries and what goes with them, is too large
+// to read into memory.
+var ErrDirectoryTooLarge = errors.New("the directory of the archive is too large")
 
 // Memory is the room in memory one validation holds, out of what the
 // service allows all validations together. A validation reserves what it is
@@ -157,6 +165,15 @@ type Memory interface {
 	Reserve(ctx context.Context, n int64) error
 	// Limit is the most one validation may reserve, in bytes.
 	Limit() int64
+	// Keep sets what the validation keeps in memory from one document of a
+	// package to the next, its findings and references, to n bytes in all.
+	// It comes from a part of the memory that is set apart for this, and
+	// stays reserved while the validation waits with Reserve: so it never
+	// waits itself, and no validation waits for what another keeps. It
+	// reports false when there is no room, and the validation stops.
+	Keep(n int64) bool
+	// KeepLimit is the most one validation may keep, in bytes.
+	KeepLimit() int64
 }
 
 // Errors of Memory.Reserve.

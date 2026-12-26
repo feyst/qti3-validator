@@ -63,6 +63,9 @@ func (v *Validator) validateReader(ctx context.Context, r io.Reader, size int64,
 type source struct {
 	data   []byte
 	reread func() ([]byte, *qti.DocumentResult)
+	// paths is what the paths of the findings may take in memory, once
+	// reserveToCheck worked it out.
+	paths int64
 }
 
 // readDocument reads a document into memory, bounded by MaxDocumentSize. On
@@ -128,7 +131,10 @@ func (v *Validator) validate(ctx context.Context, src *source, req qti.VersionRe
 		}
 		// Malformed XML is reported as such, whatever its root.
 		// The check is bound like the checks of a supported document: by
-		// the nesting depth and by ctx.
+		// the nesting depth, the attributes of an element and by ctx.
+		if err := xmldoc.CheckLimits(src.data, 0); err != nil && !errors.Is(err, xmldoc.ErrDeclaration) {
+			return detectionFailure(err)
+		}
 		if err := xmldoc.CheckWellFormed(ctx, bytes.NewReader(src.data), limits.MaxDepth); err != nil {
 			return detectionFailure(err)
 		}
@@ -138,12 +144,12 @@ func (v *Validator) validate(ctx context.Context, src *source, req qti.VersionRe
 
 	var declared qti.DeclaredVersion
 	if docType.Namespace == qti.NamespaceManifest {
-		declared = manifestSchemaVersion(src.data)
+		declared = manifestSchemaVersion(src.data, limits.MaxDepth)
 	}
 	choice := qti.ChooseVersion(req, declared)
 	profile := v.versions[choice.Version.Name]
 
-	if f, outcome, ok := reserveToCheck(ctx, profile.Rules, src); !ok {
+	if f, outcome, ok := reserveToCheck(ctx, profile.Rules, src, limits); !ok {
 		return qti.DocumentResult{Schema: docType.Schema, Version: choice.Version.Name, Errors: []qti.Finding{f}, Outcome: outcome}
 	}
 	res, verdict := checkSchema(ctx, profile.Schema, docType, src.data, limits)
@@ -162,7 +168,7 @@ func (v *Validator) validate(ctx context.Context, src *source, req qti.VersionRe
 }
 
 func (v *Validator) validateCustom(ctx context.Context, docType qti.DocumentType, p Profile, src *source, limits qti.Limits) qti.DocumentResult {
-	if f, outcome, ok := reserveToCheck(ctx, p.Rules, src); !ok {
+	if f, outcome, ok := reserveToCheck(ctx, p.Rules, src, limits); !ok {
 		return qti.DocumentResult{Schema: docType.Schema, Errors: []qti.Finding{f}, Outcome: outcome}
 	}
 	res, verdict := checkSchema(ctx, p.Schema, docType, src.data, limits)
@@ -284,10 +290,16 @@ func detectionFailure(err error) qti.DocumentResult {
 		res.Errors[0].Line = deep.Line
 		return res
 	}
-	res := qti.Failure(qti.OutcomeMalformed, "", qti.CodeInvalidXML, err.Error())
+	if many, ok := errors.AsType[*xmldoc.AttributesError](err); ok {
+		res := qti.Failure(qti.OutcomeInvalid, "", qti.CodeLimitExceeded,
+			fmt.Sprintf("an element has more than %d attributes", xmldoc.MaxAttributes))
+		res.Errors[0].Line = many.Line
+		return res
+	}
+	res := qti.Failure(qti.OutcomeMalformed, "", qti.CodeInvalidXML, qti.CutMessage(err.Error()))
 	if syntax, ok := errors.AsType[*xml.SyntaxError](err); ok {
 		res.Errors[0].Line = syntax.Line
-		res.Errors[0].Message = syntax.Msg
+		res.Errors[0].Message = qti.CutMessage(syntax.Msg)
 	}
 	return res
 }

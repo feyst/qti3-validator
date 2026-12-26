@@ -12,6 +12,7 @@ import (
 	"os"
 	"runtime"
 
+	"qti3-validator/internal/app/report"
 	"qti3-validator/internal/domain/qti"
 )
 
@@ -39,6 +40,16 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// writeReport answers with a report. It is written item by item: the report
+// of a package can be many megabytes long, which writeJSON would hold in
+// memory as a whole.
+func writeReport(w http.ResponseWriter, status int, r *report.Report) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
+	_ = r.WriteJSON(w)
 }
 
 // statusFor maps a validation outcome to the HTTP status of its report. A

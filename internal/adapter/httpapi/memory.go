@@ -23,21 +23,39 @@ func SmallMemoryShare(budget int64, maxConcurrent int) int64 {
 	return min(budget/8, int64(max(maxConcurrent, 1))*smallReservation)
 }
 
+// KeptMemoryShare is the part of a budget of MaxValidationMemory that is
+// set apart for what packages keep from one document to the next: a twelfth,
+// in whole MiB, at most 64 MiB. One package may keep half of it, so that two
+// of them that keep as much as they may do not turn each other away.
+func KeptMemoryShare(budget int64) int64 {
+	const mib = 1 << 20
+	if share := budget / 12; share >= mib {
+		return min(share/mib, 64) * mib
+	}
+	return budget / 12
+}
+
 // memSem is the memory the validations in progress may reserve together
 // (MaxValidationMemory), in bytes. A validation reserves what its document
 // takes before it takes it (app.Memory), and one that finds no room waits
 // until others release theirs.
 //
-// The budget has two parts. Reservations of up to smallReservation come
+// The budget has three parts. Reservations of up to smallReservation come
 // from a share of their own (SmallMemoryShare) and are granted whenever
 // they fit there: typical items go on, whatever waits for the rest. The
 // rest is for the large reservations, in which those that waited long are
 // served first; the small ones never take from it, so they cannot starve a
 // large one either.
 //
+// The third part is for what packages keep from one document to the next,
+// their findings and references (KeptMemoryShare). A package that waits for
+// room for its next document keeps those, which is why they are apart: no
+// validation ever waits for them.
+//
 // What is reserved never exceeds the budget. A validation that waits has
-// reserved nothing, and holds nothing in memory: the application lets go of
-// the document it read and reads it again afterwards. So the validations
+// reserved nothing of the first two parts, and holds nothing else in memory:
+// the application lets go of the document it read and reads it again
+// afterwards. So the validations
 // that wait cost no memory, however many they are; they cannot wait for
 // each other, as none of them holds what another needs; and each is served
 // once the ones that run release enough, as none asks for more than its
@@ -48,6 +66,8 @@ type memSem struct {
 	small     int64 // the part for small ones
 	usedLarge int64
 	usedSmall int64
+	kept      int64 // the part for what packages keep
+	usedKept  int64
 	// urgent holds the numbers of the waiters for a large reservation that
 	// have waited so long that nothing large is granted before theirs, in
 	// the order they came; the first alone is served. A stream of documents
@@ -68,7 +88,8 @@ func newMemSem(budget int64, maxConcurrent int) *memSem {
 		return nil
 	}
 	small := SmallMemoryShare(budget, maxConcurrent)
-	return &memSem{large: budget - small, small: small, changed: make(chan struct{})}
+	kept := KeptMemoryShare(budget)
+	return &memSem{large: budget - small - kept, small: small, kept: kept, changed: make(chan struct{})}
 }
 
 func (m *memSem) wake() {
@@ -125,6 +146,17 @@ func (m *memSem) resize(r *reservation, n int64) bool {
 		return true
 	}
 	return false
+}
+
+// keep changes what a package keeps from was to n bytes, if there is room.
+func (m *memSem) keep(was, n int64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if n > was && m.usedKept-was+n > m.kept {
+		return false
+	}
+	m.usedKept += n - was
+	return true
 }
 
 // enqueue numbers a validation that starts to wait.
@@ -207,6 +239,7 @@ func (m *memSem) forget(id uint64) {
 type memoryHold struct {
 	s     *Server
 	held  reservation
+	kept  int64    // what a package keeps between its documents
 	slot  slotKind // the slot the request holds, if any
 	large bool     // the kind of slot it takes; see Server.takeSlot
 	// id is the number of the request among those that wait for a large
@@ -238,6 +271,9 @@ func (h *memoryHold) context(ctx context.Context) context.Context {
 // release frees the reservation and the slot.
 func (h *memoryHold) release() {
 	h.TryReserve(0)
+	if h.s.mem != nil {
+		h.Keep(0)
+	}
 	h.freeSlot()
 }
 
@@ -260,6 +296,20 @@ func (h *memoryHold) refused(w http.ResponseWriter) bool {
 
 // Limit implements app.Memory: the large part of the budget.
 func (h *memoryHold) Limit() int64 { return h.s.mem.large }
+
+// KeepLimit implements app.Memory.
+func (h *memoryHold) KeepLimit() int64 { return h.s.mem.kept / 2 }
+
+// Keep implements app.Memory. A package that finds no room is answered with
+// 503: others keep so much that it cannot go on now.
+func (h *memoryHold) Keep(n int64) bool {
+	if !h.s.mem.keep(h.kept, n) {
+		h.busy = "the packages in progress leave no room for the findings and references of this one (MAX_VALIDATION_MEMORY)"
+		return false
+	}
+	h.kept = n
+	return true
+}
 
 // TryReserve implements app.Memory.
 func (h *memoryHold) TryReserve(n int64) bool {

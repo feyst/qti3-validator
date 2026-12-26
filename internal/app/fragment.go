@@ -21,7 +21,7 @@ func unsupportedDocument(res qti.DocumentResult) bool {
 }
 
 // validateFragment validates a QTI fragment of a package: XML that a QTI
-// document includes with XInclude. data is well-formed. Its root is
+// document includes with XInclude. src is well-formed. Its root is
 // ordinary QTI content, such as a div, so it must be an element of the QTI
 // schema:
 //
@@ -39,9 +39,14 @@ func unsupportedDocument(res qti.DocumentResult) bool {
 // An IDREF without its ID is no error: the ID may be in the document that
 // includes the fragment. XIncludes are not resolved, and the Schematron
 // rules do not run: they need the whole document.
-func (v *Validator) validateFragment(ctx context.Context, data []byte, req qti.VersionRequest, limits qti.Limits,
+func (v *Validator) validateFragment(ctx context.Context, src *source, req qti.VersionRequest, limits qti.Limits,
 	included []qti.Inclusion,
 ) qti.DocumentResult {
+	// The errors of every context that is tried are kept until one is chosen.
+	if f, outcome, ok := reserveForFragment(ctx, src, limits, len(fragmentContexts)); !ok {
+		return qti.DocumentResult{Schema: qti.SchemaFragment, Errors: []qti.Finding{f}, Outcome: outcome}
+	}
+	data := src.data
 	root, at, err := rootStart(data)
 	if err != nil {
 		return detectionFailure(err)
@@ -177,7 +182,7 @@ func (f fragment) checkInContexts(ctx context.Context, allowing []int, places []
 	out.Errors = nil
 	for _, i := range failed {
 		for _, e := range results[i].Errors {
-			e.Message += notes[i]
+			e.Message = qti.CutMessage(e.Message + notes[i])
 			out.Errors = append(out.Errors, e)
 		}
 	}

@@ -1,6 +1,7 @@
 package qti
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -82,6 +83,14 @@ type DocumentReferences struct {
 	Adaptive     bool          // items: whether the item is adaptive
 	Declared     []string      // items and tests: the identifiers of declared variables
 	Templates    []string      // items: those of them that are template variables
+	// Omitted is the number of references that do not resolve and that were
+	// left out of References, beyond those that are reported.
+	Omitted int
+	// Listed are files of the package that a manifest lists in references
+	// that were left out.
+	Listed []string
+	// Bytes is what all this counts for against ReferenceSink.Room.
+	Bytes int64
 }
 
 // PackageDocument is a validated XML document of a package.
@@ -135,8 +144,17 @@ var builtinVariables = map[string]bool{"numAttempts": true, "duration": true, "c
 // test includes itself, and that a test and its item refs refer only to
 // variables the items declare. References to other hosts (URLs with a
 // scheme) are not checked.
-func CheckReferences(p PackageContents) []ReferenceFinding {
-	c := refChecker{files: map[string]bool{}, p: p}
+//
+// It gives each finding to report as it finds it: those of a package may
+// take more memory together than the caller has for them. At most
+// maxFindings errors and as many warnings are given for one file, and one
+// more warning that says how many findings were left out; zero sets no
+// limit. When ctx is done it stops with its error.
+func CheckReferences(ctx context.Context, p PackageContents, maxFindings int, report func(ReferenceFinding)) error {
+	c := refChecker{
+		ctx: ctx, files: map[string]bool{}, p: p, maxFindings: maxFindings, report: report,
+		declared: map[string]map[string]bool{}, templates: map[string]map[string]bool{},
+	}
 	for _, f := range p.Files {
 		c.files[f] = true
 	}
@@ -154,20 +172,101 @@ func CheckReferences(p PackageContents) []ReferenceFinding {
 		c.checkItemRefs(name)
 	}
 	c.checkTests(names)
+	if c.stopped() || ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if hasManifest {
+		for _, f := range p.Documents[ManifestName].Refs.Listed {
+			listed[f] = true
+		}
 		for _, f := range p.Files {
 			if f != ManifestName && !listed[f] {
 				c.add(f, 0, 0, CheckFileInManifest, true, "%s is in the package but not listed in %s.", f, ManifestName)
 			}
 		}
 	}
-	return c.out
+	c.noteOmitted()
+	return nil
 }
 
 type refChecker struct {
-	p     PackageContents
-	files map[string]bool
-	out   []ReferenceFinding
+	ctx         context.Context //nolint:containedctx // of the one call of CheckReferences
+	p           PackageContents
+	files       map[string]bool
+	maxFindings int // per file and severity; zero sets no limit
+	report      func(ReferenceFinding)
+	// counts are the findings of each file, those left out included.
+	counts map[string]*findingCount
+	steps  int
+	done   bool // ctx is done
+
+	// What the checks of tests work out for a document, kept as many tests
+	// may include the same sections and items.
+	sites       map[string][]itemSite
+	sectionRefs map[string][]string
+	declared    map[string]map[string]bool
+	templates   map[string]map[string]bool
+	inSection   map[string]sectionIdentifiers
+}
+
+// findingCount counts the findings of one file.
+type findingCount struct{ errors, warnings, omitted int }
+
+// stopped reports whether ctx is done. It is called for every step of the
+// loops whose length a package decides, and looks once in many.
+func (c *refChecker) stopped() bool {
+	c.steps++
+	if !c.done && c.steps%1024 == 1 && c.ctx != nil {
+		c.done = c.ctx.Err() != nil
+	}
+	return c.done
+}
+
+// full reports whether no more errors are kept for a file.
+func (c *refChecker) full(file string) bool {
+	n := c.counts[file]
+	return c.maxFindings > 0 && n != nil && n.errors >= c.maxFindings
+}
+
+// noteOmitted adds a warning to every file of which findings were left out,
+// in documents that kept only the first of them (DocumentReferences.Omitted)
+// or here.
+func (c *refChecker) noteOmitted() {
+	for name := range c.p.Documents {
+		if omitted := c.p.Documents[name].Refs.Omitted; omitted > 0 {
+			c.count(name).omitted += omitted
+		}
+	}
+	names := make([]string, 0, len(c.counts))
+	for name, n := range c.counts {
+		if n.omitted > 0 {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		n := c.counts[name].omitted
+		what := fmt.Sprintf("%d further findings of the reference checks were", n)
+		if n == 1 {
+			what = "1 further finding of the reference checks was"
+		}
+		c.report(ReferenceFinding{Warning: true, Finding: Finding{
+			Code: CodeFindingsOmitted, File: name,
+			Message: fmt.Sprintf("%s left out: only the first %d errors and the first %d warnings of a file are reported (MAX_ERRORS).", what, c.maxFindings, c.maxFindings),
+		}})
+	}
+}
+
+func (c *refChecker) count(file string) *findingCount {
+	n := c.counts[file]
+	if n == nil {
+		if c.counts == nil {
+			c.counts = map[string]*findingCount{}
+		}
+		n = &findingCount{}
+		c.counts[file] = n
+	}
+	return n
 }
 
 // checkDocument checks the references of one document, and adds the files
@@ -175,13 +274,11 @@ type refChecker struct {
 func (c *refChecker) checkDocument(name string, listed map[string]bool) {
 	checked := map[string]bool{} // manifest files, which a resource and its file both name
 	for _, ref := range c.p.Documents[name].Refs.References {
-		target, local, inside := resolve(name, ref.Href)
-		err := invalidHref(ref.Href)
-		if err != nil {
-			// The file is listed, if not correctly: one finding is enough.
-			target, local, inside = path.Join(path.Dir(name), strings.TrimSpace(ref.Href)), true, true
+		if c.stopped() {
+			return
 		}
 		if ref.Kind == RefManifestFile {
+			target, local, inside, _ := locate(name, ref.Href)
 			if checked[target] {
 				continue
 			}
@@ -190,14 +287,33 @@ func (c *refChecker) checkDocument(name string, listed map[string]bool) {
 				listed[target] = true
 			}
 		}
-		if err != nil {
-			r := rules[ref.Kind]
-			c.add(name, ref.Line, ref.Column, r.check, r.warning,
-				"%s refers to %q, which is not a valid URI reference: %v.", ref.Element, ref.Href, err)
-			continue
-		}
-		c.check(name, ref, target, local, inside)
+		c.checkOne(name, ref)
 	}
+}
+
+// checkOne checks one reference of the document name, and returns the path
+// of the file it refers to.
+func (c *refChecker) checkOne(name string, ref Reference) string {
+	target, local, inside, err := locate(name, ref.Href)
+	if err != nil {
+		r := rules[ref.Kind]
+		c.add(name, ref.Line, ref.Column, r.check, r.warning,
+			"%s refers to %q, which is not a valid URI reference: %v.", ref.Element, ref.Href, err)
+		return target
+	}
+	c.check(name, ref, target, local, inside)
+	return target
+}
+
+// locate is resolve, for an href that may be no valid URI reference: err
+// then says why, and the target is the href as a path. The file is listed
+// in the manifest, if not correctly: one finding is enough.
+func locate(name, href string) (target string, local, inside bool, err error) {
+	if err := invalidHref(href); err != nil {
+		return path.Join(path.Dir(name), strings.TrimSpace(href)), true, true, err
+	}
+	target, local, inside = resolve(name, href)
+	return target, local, inside, nil
 }
 
 // checkItemRefs checks the item refs in a document against their items: that
@@ -207,6 +323,9 @@ func (c *refChecker) checkDocument(name string, listed map[string]bool) {
 // reported by checkDocument.
 func (c *refChecker) checkItemRefs(name string) {
 	for _, ir := range c.p.Documents[name].Refs.ItemRefs {
+		if c.stopped() {
+			return
+		}
 		target, local, inside := resolve(name, ir.Href)
 		doc := c.p.Documents[target]
 		if !local || !inside || doc.Schema != "qti-assessment-item" {
@@ -217,23 +336,46 @@ func (c *refChecker) checkItemRefs(name string) {
 				"qti-assessment-item-ref %s refers to %s, which is adaptive, but its test part has submission-mode simultaneous, which allows one attempt.", ir.Identifier, target)
 		}
 		for _, m := range ir.Mappings {
-			if !builtinVariables[m.Source] && !slices.Contains(doc.Refs.Declared, m.Source) {
+			if c.stopped() {
+				return
+			}
+			if !builtinVariables[m.Source] && !c.declares(target, m.Source) {
 				c.add(name, m.Line, m.Column, CheckItemRefVariable, false,
 					"qti-variable-mapping of %s maps variable %s, but %s declares no variable %s.", ir.Identifier, m.Source, target, m.Source)
 			}
 		}
-		for _, d := range ir.Defaults {
-			if !slices.Contains(doc.Refs.Templates, d.Template) {
-				c.add(name, d.Line, d.Column, CheckItemRefVariable, false,
-					"qti-template-default of %s sets template variable %s, but %s declares no template variable %s.", ir.Identifier, d.Template, target, d.Template)
-			}
+		c.checkDefaults(name, ir, target)
+
+	}
+}
+
+// checkDefaults checks that the template defaults of an item ref name
+// template variables of its item, target.
+func (c *refChecker) checkDefaults(name string, ir ItemRef, target string) {
+	for _, d := range ir.Defaults {
+		if c.stopped() {
+			return
+		}
+		if !c.declaresTemplate(target, d.Template) {
+			c.add(name, d.Line, d.Column, CheckItemRefVariable, false,
+				"qti-template-default of %s sets template variable %s, but %s declares no template variable %s.", ir.Identifier, d.Template, target, d.Template)
 		}
 	}
 }
 
 func (c *refChecker) add(file string, line, col int, check string, warning bool, format string, args ...any) {
-	c.out = append(c.out, ReferenceFinding{Warning: warning, Finding: Finding{
-		Code: CodeReference, Rule: check, File: file, Line: line, Column: col, Message: fmt.Sprintf(format, args...),
+	n := c.count(file)
+	kept := &n.errors
+	if warning {
+		kept = &n.warnings
+	}
+	if c.maxFindings > 0 && *kept >= c.maxFindings {
+		n.omitted++
+		return
+	}
+	*kept++
+	c.report(ReferenceFinding{Warning: warning, Finding: Finding{
+		Code: CodeReference, Rule: check, File: file, Line: line, Column: col, Message: CutMessage(fmt.Sprintf(format, args...)),
 	}})
 }
 
@@ -282,7 +424,7 @@ func (c *refChecker) check(from string, ref Reference, target string, local, ins
 		c.add(from, ref.Line, ref.Column, r.check, r.warning, "%s refers to %q, which is not in the package.", ref.Element, ref.Href)
 		return
 	}
-	if r.schema != "" {
+	if r.schema != "" && c.p.Documents != nil {
 		doc := c.p.Documents[target]
 		// An item may also be an LTI link, as the QTI 3 Implementation Guide
 		// describes in "Package with a Test and Items with LTI resources".
@@ -318,6 +460,9 @@ func (c *refChecker) exists(kind RefKind, target string) bool {
 // against the item refs it can see itself.
 func (c *refChecker) checkTests(names []string) {
 	for _, name := range names {
+		if c.stopped() {
+			return
+		}
 		doc := c.p.Documents[name]
 		vrs := doc.Refs.VariableRefs
 		isTest := doc.Schema == "qti-assessment-test"
@@ -335,6 +480,10 @@ func (c *refChecker) checkTests(names []string) {
 				c.checkRepeatedSection(name, section)
 			}
 			for _, cycle := range found.cycles {
+				if c.full(name) {
+					c.count(name).omitted++
+					continue
+				}
 				c.add(name, 0, 0, CheckSectionRefCycle, false,
 					"%s includes itself with qti-assessment-section-ref (%s) in test %s; a section cannot be a part of itself.",
 					cycle[0], strings.Join(cycle, " includes "), name)
@@ -348,27 +497,73 @@ func (c *refChecker) checkTests(names []string) {
 // than once: each of its item refs, and of the sections it includes, is
 // then in the test more than once.
 func (c *refChecker) checkRepeatedSection(test, section string) {
-	identifiers := c.testItems(section).identifiers
-	if len(identifiers) == 0 {
+	if c.full(test) {
+		c.count(test).omitted++
+		return
+	}
+	in, ok := c.inSection[section]
+	if !ok {
+		if identifiers := c.testItems(section).identifiers; len(identifiers) > 0 {
+			in = sectionIdentifiers{first: identifiers[0], n: len(identifiers)}
+		}
+		if c.inSection == nil {
+			c.inSection = map[string]sectionIdentifiers{}
+		}
+		c.inSection[section] = in
+	}
+	if in.n == 0 {
 		return
 	}
 	more := ""
-	if n := len(identifiers) - 1; n == 1 {
+	if n := in.n - 1; n == 1 {
 		more = " and 1 other"
 	} else if n > 1 {
 		more = fmt.Sprintf(" and %d others", n)
 	}
 	c.add(test, 0, 0, CheckItemRefUnique, false,
 		"%s is included more than once in test %s, which puts its qti-assessment-item-ref identifiers (%q%s) in the test more than once; item-ref identifiers must be unique within a test.",
-		section, test, identifiers[0], more)
+		section, test, in.first, more)
+}
+
+// sectionIdentifiers are the item-ref identifiers of a section and the
+// sections it includes: the first, and how many there are.
+type sectionIdentifiers struct {
+	first string
+	n     int
+}
+
+// declares reports whether an item or a test declares a variable.
+func (c *refChecker) declares(file, variable string) bool {
+	return inSet(c.declared, file, c.p.Documents[file].Refs.Declared, variable)
+}
+
+// declaresTemplate reports whether an item declares a template variable.
+func (c *refChecker) declaresTemplate(file, variable string) bool {
+	return inSet(c.templates, file, c.p.Documents[file].Refs.Templates, variable)
+}
+
+// inSet reports whether variable is among those a file declares, of which it
+// keeps a set in sets.
+func inSet(sets map[string]map[string]bool, file string, declared []string, variable string) bool {
+	set, ok := sets[file]
+	if !ok {
+		set = make(map[string]bool, len(declared))
+		for _, name := range declared {
+			set[name] = true
+		}
+		sets[file] = set
+	}
+	return set[variable]
 }
 
 // checkVariables checks the "ITEM.VARIABLE" references of a test against the
 // variables its items declare, and the names their item refs map these to.
 func (c *refChecker) checkVariables(test string, vrs []VariableRef, found testItemRefs) {
-	own := c.p.Documents[test].Refs.Declared
 	for _, vr := range vrs {
-		if slices.Contains(own, vr.Item+"."+vr.Variable) {
+		if c.stopped() {
+			return
+		}
+		if c.declares(test, vr.Item+"."+vr.Variable) {
 			continue // an outcome of the test itself, with a dot in its name
 		}
 		file := found.items[vr.Item]
@@ -380,7 +575,7 @@ func (c *refChecker) checkVariables(test string, vrs []VariableRef, found testIt
 			// item is meant is unknown).
 			continue
 		}
-		if !slices.Contains(doc.Refs.Declared, vr.Variable) && !found.mapped[mappedVariable{vr.Item, vr.Variable}] {
+		if !c.declares(file, vr.Variable) && !found.mapped[mappedVariable{vr.Item, vr.Variable}] {
 			c.add(test, vr.Line, vr.Column, CheckTestItemVariable, false,
 				"qti-variable refers to %s.%s, but %s declares no variable %s.", vr.Item, vr.Variable, file, vr.Variable)
 		}
@@ -421,7 +616,8 @@ type testItemRefs struct {
 	repeated []string
 	// cycles are the section documents that include themselves, directly or
 	// through other sections, once each: the documents from the section to
-	// itself, in the order they include each other.
+	// itself, in the order they include each other. Those beyond the ones
+	// that are reported are nil.
 	cycles [][]string
 }
 
@@ -452,16 +648,27 @@ func (c *refChecker) testItems(test string) testItemRefs {
 	// from test down. One that is among them includes itself, which is not
 	// being included more than once: sectionCycles finds those.
 	type inclusion struct {
-		doc  string
-		from []string
+		doc string
+		by  *inclusion
+	}
+	includesItself := func(in *inclusion) bool {
+		for by := in.by; by != nil; by = by.by {
+			if by.doc == in.doc {
+				return true
+			}
+		}
+		return false
 	}
 	visits := map[string]int{}
-	queue := []inclusion{{doc: test}}
+	queue := []*inclusion{{doc: test}}
 	for len(queue) > 0 {
 		in := queue[0]
 		queue = queue[1:]
 		doc := in.doc
-		if slices.Contains(in.from, doc) {
+		if c.stopped() {
+			return found
+		}
+		if includesItself(in) {
 			continue
 		}
 		visits[doc]++
@@ -471,26 +678,54 @@ func (c *refChecker) testItems(test string) testItemRefs {
 		if visits[doc] > 1 {
 			continue
 		}
-		from := append(slices.Clone(in.from), doc)
-		for _, ir := range c.p.Documents[doc].Refs.ItemRefs {
-			if target, local, inside := resolve(doc, ir.Href); local && inside {
-				found.add(ir.Identifier, itemRefSite{doc: doc, target: target})
-				for _, m := range ir.Mappings {
-					found.mapped[mappedVariable{ir.Identifier, m.Target}] = true
-				}
+		for _, site := range c.itemSites(doc) {
+			if c.stopped() {
+				return found
+			}
+			found.add(site.identifier, itemRefSite{doc: doc, target: site.target})
+			for _, m := range site.mappings {
+				found.mapped[mappedVariable{site.identifier, m.Target}] = true
 			}
 		}
 		for _, target := range c.sections(doc) {
-			queue = append(queue, inclusion{doc: target, from: from})
+			queue = append(queue, &inclusion{doc: target, by: in})
 		}
 	}
 	found.cycles = c.sectionCycles(test)
 	return found
 }
 
+// itemSite is an item ref of a document, and the item file it refers to.
+type itemSite struct {
+	identifier, target string
+	mappings           []VariableMapping
+}
+
+// itemSites returns the item refs of a document that refer to a path in the
+// package.
+func (c *refChecker) itemSites(doc string) []itemSite {
+	if out, ok := c.sites[doc]; ok {
+		return out
+	}
+	var out []itemSite
+	for _, ir := range c.p.Documents[doc].Refs.ItemRefs {
+		if target, local, inside := resolve(doc, ir.Href); local && inside {
+			out = append(out, itemSite{ir.Identifier, target, ir.Mappings})
+		}
+	}
+	if c.sites == nil {
+		c.sites = map[string][]itemSite{}
+	}
+	c.sites[doc] = out
+	return out
+}
+
 // sections returns the section documents that a test or section includes
 // with qti-assessment-section-ref, in the order of its references.
 func (c *refChecker) sections(doc string) []string {
+	if out, ok := c.sectionRefs[doc]; ok {
+		return out
+	}
 	var out []string
 	for _, ref := range c.p.Documents[doc].Refs.References {
 		if ref.Kind != RefSection {
@@ -500,6 +735,10 @@ func (c *refChecker) sections(doc string) []string {
 			out = append(out, target)
 		}
 	}
+	if c.sectionRefs == nil {
+		c.sectionRefs = map[string][]string{}
+	}
+	c.sectionRefs[doc] = out
 	return out
 }
 
@@ -523,7 +762,11 @@ func (c *refChecker) sectionCycles(start string) [][]string {
 			case open:
 				if !closed[target] {
 					closed[target] = true
-					cycles = append(cycles, append(slices.Clone(within[slices.Index(within, target):]), target))
+					var cycle []string
+					if c.maxFindings == 0 || len(cycles) < c.maxFindings {
+						cycle = append(slices.Clone(within[slices.Index(within, target):]), target)
+					}
+					cycles = append(cycles, cycle)
 				}
 			case done:
 			default:

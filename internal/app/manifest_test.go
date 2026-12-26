@@ -19,7 +19,11 @@ func TestManifestResources(t *testing.T) {
 </resources>
 <other xmlns="urn:x"><resource type="imsqti_item_xmlv3p0" href="not-a-cp-element.xml"/></other>
 </manifest>`
-	got := manifestResources([]byte(m))
+	names := map[string]bool{
+		"pkg/content/items/item.xml": true, "pkg/content/items/shared.xml": true, "pkg/content/items/img a.png": true,
+		"page.xml": true, "item.xml": true, "not-a-cp-element.xml": true,
+	}
+	got := manifestResources(t.Context(), []byte(m), names, 256)
 	want := map[string]manifestFile{
 		"pkg/content/items/item.xml":   {kind: qti.ResourceDocument, href: true},
 		"pkg/content/items/shared.xml": {kind: qti.ResourceFragment, href: true}, // a fragment, though the item lists it too
@@ -30,8 +34,8 @@ func TestManifestResources(t *testing.T) {
 	}
 	// A manifest in another namespace is not a QTI 3 manifest: its
 	// resources say nothing.
-	if got := manifestResources([]byte(`<manifest xmlns="http://www.imsglobal.org/xsd/imscp_v1p1"><resources>` +
-		`<resource type="imsqti_item_xmlv3p0" href="item.xml"/></resources></manifest>`)); len(got) != 0 {
+	if got := manifestResources(t.Context(), []byte(`<manifest xmlns="http://www.imsglobal.org/xsd/imscp_v1p1"><resources>`+
+		`<resource type="imsqti_item_xmlv3p0" href="item.xml"/></resources></manifest>`), names, 256); len(got) != 0 {
 		t.Fatalf("got %v", got)
 	}
 }

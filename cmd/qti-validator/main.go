@@ -265,8 +265,9 @@ func sizeToContainer(log *slog.Logger, cfg config.Config, env spoolEnv, hopts *h
 	hopts.MaxSpoolSize = spoolBudget(log, cfg, env)
 	hopts.MaxValidationMemory = validationMemoryBudget(log, cfg, env, hopts.MaxSpoolSize)
 	small := httpapi.SmallMemoryShare(hopts.MaxValidationMemory, hopts.MaxConcurrent)
+	kept := httpapi.KeptMemoryShare(hopts.MaxValidationMemory)
 	log.Info("memory of the validations", "max_validation_memory", hopts.MaxValidationMemory,
-		"for_small_documents", small, "most_for_one_document", hopts.MaxValidationMemory-small,
+		"for_small_documents", small, "kept_by_packages", kept, "most_for_one_document", hopts.MaxValidationMemory-small-kept,
 		"bodies_in_memory", httpapi.BodyMemory(hopts.MaxValidationMemory))
 }
 

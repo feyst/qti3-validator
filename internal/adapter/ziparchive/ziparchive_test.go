@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"runtime"
+	"strconv"
+	"strings"
 	"testing"
 
 	"qti3-validator/internal/app"
@@ -113,6 +115,41 @@ func TestOpenDamagedEnd(t *testing.T) {
 		_, err := Open(bytes.NewReader(damaged), int64(len(damaged)), 1000)
 		if err == nil || errors.Is(err, app.ErrTooManyEntries) {
 			t.Errorf("%s: got %v, want a format error", name, err)
+		}
+	}
+}
+
+// The names, extra fields and comments of the entries are kept in memory,
+// and are not compressed: a directory with absurd ones is refused before it
+// is read.
+func TestDirectoryTooLarge(t *testing.T) {
+	archive := func(entries, comment int) []byte {
+		var b bytes.Buffer
+		w := zip.NewWriter(&b)
+		for i := range entries {
+			if _, err := w.CreateHeader(&zip.FileHeader{Name: strconv.Itoa(i), Comment: strings.Repeat("c", comment)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	for _, tc := range []struct {
+		name                         string
+		entries, comment, maxEntries int
+		want                         error
+	}{
+		{"long comments", 20, 60_000, 1000, app.ErrDirectoryTooLarge},
+		{"a few long comments", 10, 60_000, 1000, nil},
+		{"room for more with more entries", 20, 60_000, 2000, nil},
+		{"never less than a megabyte", 10, 60_000, 10, nil},
+		{"too many entries comes first", 20, 60_000, 10, app.ErrTooManyEntries},
+	} {
+		data := archive(tc.entries, tc.comment)
+		if _, err := Open(bytes.NewReader(data), int64(len(data)), tc.maxEntries); !errors.Is(err, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, err, tc.want)
 		}
 	}
 }

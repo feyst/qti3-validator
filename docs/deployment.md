@@ -46,17 +46,17 @@ Measured for documents of one kind of content each, per MiB of document:
 | Response declarations and response processing | 44,000 | 12 MiB | 10 MiB¹ | 10 MiB¹ | 10 MiB¹ |
 | Choices of an interaction, with their text | 53,000 | 13 MiB | 10 MiB¹ | 10 MiB¹ | 10 MiB¹ |
 | Prose: paragraphs of a sentence each | 62,000 | 15 MiB | 10 MiB¹ | 10 MiB¹ | 10 MiB¹ |
-| Hottexts or gaps of nothing but an identifier | 64,000–73,000 | 17–19 MiB | 9.3 MiB | 10 MiB¹ | 10 MiB¹ |
-| MathML: short formulas | 85,000 | 21 MiB | 8.1 MiB | 10 MiB¹ | 10 MiB¹ |
-| Deeply nested `<div>` | 95,000 | 25 MiB | 7.1 MiB | 10 MiB¹ | 10 MiB¹ |
-| Empty comments, `<!---->` | 150,000 | 29 MiB | 6.1 MiB | 10 MiB¹ | 10 MiB¹ |
-| Empty MathML elements, `<mi/>` | 210,000 | 53 MiB | 3.3 MiB | 8.2 MiB | 10 MiB¹ |
-| Empty paragraphs, `<p/>` | 262,000 | 65 MiB | 2.7 MiB | 6.6 MiB | 10 MiB¹ |
-| An element and a character, `<b/>x` | 419,000 | 91 MiB | 1.9 MiB | 4.7 MiB | 10 MiB¹ |
+| Hottexts or gaps of nothing but an identifier | 64,000–73,000 | 17–19 MiB | 8.5 MiB | 10 MiB¹ | 10 MiB¹ |
+| MathML: short formulas | 85,000 | 21 MiB | 7.4 MiB | 10 MiB¹ | 10 MiB¹ |
+| Deeply nested `<div>` | 95,000 | 25 MiB | 6.5 MiB | 10 MiB¹ | 10 MiB¹ |
+| Empty comments, `<!---->` | 150,000 | 29 MiB | 5.5 MiB | 10 MiB¹ | 10 MiB¹ |
+| Empty MathML elements, `<mi/>` | 210,000 | 53 MiB | 3.0 MiB | 7.5 MiB | 10 MiB¹ |
+| Empty paragraphs, `<p/>` | 262,000 | 65 MiB | 2.4 MiB | 6.0 MiB | 10 MiB¹ |
+| An element and a character, `<b/>x` | 419,000 | 91 MiB | 1.7 MiB | 4.3 MiB | 9.6 MiB |
 
 ¹ `MAX_REQUEST_SIZE`; memory would allow more.
 
-The sizes are for 2 CPUs: one document may take 176 MiB, 432 MiB and 944 MiB
+The sizes are for 2 CPUs: one document may take 161 MiB, 396 MiB and 880 MiB
 in these containers (see below). A document counts for what its rules would
 take when it is read, whether or not it then passes its schema.
 
@@ -133,7 +133,9 @@ no memory within `REQUEST_TIMEOUT`, or that would be one too many waiting,
 gets 503 with `Retry-After`. Two large documents that do not fit together
 are validated one after the other; neither is slowed down by the other.
 
-A validation that waits holds nothing: no slot, and no memory. It gives up
+A validation that waits holds nothing: no slot, and no memory, except what a
+package keeps of the documents it is done with, which has a part of the
+budget of its own (see below). It gives up
 what it reserved and lets go of the document it read, and reads it again
 from the upload once it has its room: from `/tmp`, or for an upload under
 256 KiB from the copy the service holds of it (see
@@ -155,7 +157,8 @@ rest; a typical item reserves 2 to 3 MiB. Together with the express slot for
 documents under 256 KiB, and a queue of their own of `MAX_QUEUE` places, this
 keeps small requests served while large documents queue up: in the test
 with 40 clients above, a typical item sent five times a second was validated
-every time, in 2 ms. The rest of the budget is what one document may take.
+every time, in 2 ms. The rest of the budget, less what packages keep, is what
+one document may take.
 A request under 256 KiB whose document needs more than 4 MiB, one of many
 nodes in few bytes, is a large one from then on: it leaves the express slot
 for one of the `MAX_CONCURRENT` slots, waiting for one if need be, and takes
@@ -171,13 +174,31 @@ back, waits for a slot, and takes room again when it has one. So nothing
 that waits for a slot behind large documents keeps a typical item waiting
 for memory.
 
+A package keeps something in memory from one document to the next, until its
+report is written: the findings of its documents, and the references between
+its files that are checked at the end. A twelfth of the budget is set apart
+for that, 15 MiB in a 256 MiB container and at most 64 MiB, and one package
+may keep half of it: a quarter for its findings, which is some 5,000 of them
+in that container, and a quarter for its references. Findings beyond that
+are left out of the report, which says so
+([Limits](report.md#limits)), and a package with more references than that
+gets a `too_large` error that says they were not checked. What a package may
+keep does not depend on what else is running, so the same package always gets
+the same report; when many large packages run at the same time and leave no
+room for another, that one gets 503.
+
+Memory also goes to the paths of the findings: each names its element from
+the root of the document. That is a few kilobytes, except in a document made
+with element names of thousands of characters, and the service reserves it
+with the rest.
+
 Only a document that could never fit, with nothing else running, is refused.
 The answer is 413 with code `too_large` and the numbers:
 
 ```json
 {
   "code": "too_large",
-  "message": "the document has 2.6 million nodes and needs about 654 MiB of memory to check; this service allows 176 MiB for one document (MAX_VALIDATION_MEMORY)"
+  "message": "the document has 2.6 million nodes and needs about 654 MiB of memory to check; this service allows 161 MiB for one document (MAX_VALIDATION_MEMORY)"
 }
 ```
 
@@ -188,10 +209,11 @@ files are validated as usual.
 `MAX_VALIDATION_MEMORY` is derived at startup from the memory limit: the
 limit, less 72 MiB for the process itself, less the upload spool when `/tmp`
 is a tmpfs (see [Temporary files](#temporary-files)). In a 256 MiB container
-with a volume on `/tmp` and 2 CPUs it is 184 MiB: 8 MiB for small documents
-and 176 MiB for one large one, which the service logs at startup. It is
-never less than 32 MiB, of which one document may take 28 MiB; in a
-container that small, or with `/tmp` in memory, any document over 4.5 MiB
+with a volume on `/tmp` and 2 CPUs it is 184 MiB: 8 MiB for small documents,
+15 MiB for what packages keep and 161 MiB for one large document, which the
+service logs at startup. It is
+never less than 32 MiB, of which one document may take 26 MiB; in a
+container that small, or with `/tmp` in memory, any document over 4.1 MiB
 gets 413, as reading it alone takes more.
 
 The memory limit is the least of the limits of the service's control group
@@ -208,8 +230,8 @@ to spare.
 With 256 MiB the service validates any QTI content up to `MAX_REQUEST_SIZE`
 (10 MiB) that is made of text, interactions and declarations, and refuses
 documents of more than some 700,000 nodes. To take every document up to
-`MAX_REQUEST_SIZE` whatever it is made of, give the container 1 GiB. The
-levers:
+`MAX_REQUEST_SIZE` give the container 1 GiB: that is enough for all but the
+last row of the table above, which it takes up to 9.6 MiB. The levers:
 
 - **More memory:** the budget follows the container's limit, and with it both
   the largest document and how many validations run beside each other.

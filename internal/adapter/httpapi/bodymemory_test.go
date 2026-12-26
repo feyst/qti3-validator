@@ -489,6 +489,10 @@ func (m *failOnce) Reserve(_ context.Context, n int64) error {
 
 func (*failOnce) Limit() int64 { return 1 << 40 }
 
+func (*failOnce) KeepLimit() int64 { return 1 << 40 }
+
+func (*failOnce) Keep(int64) bool { return true }
+
 // The application reads a document again from a body in memory after it
 // waited for memory, as it does from a file: the verdict is the same.
 func TestValidationRereadsBodyInMemory(t *testing.T) {

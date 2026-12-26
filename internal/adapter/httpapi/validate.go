@@ -234,7 +234,8 @@ func (s *Server) writeDocumentReport(w http.ResponseWriter, res qti.DocumentResu
 		writeError(w, http.StatusRequestEntityTooLarge, string(qti.CodeTooLarge), res.Errors[len(res.Errors)-1].Message)
 		return
 	}
-	writeJSON(w, statusFor(res.Outcome), report.ForDocument(res, meta))
+	r := report.ForDocument(res, meta)
+	writeReport(w, statusFor(res.Outcome), &r)
 }
 
 func (s *Server) writePackageReport(w http.ResponseWriter, res qti.PackageResult, meta report.Meta) {
@@ -243,7 +244,8 @@ func (s *Server) writePackageReport(w http.ResponseWriter, res qti.PackageResult
 		writeError(w, http.StatusRequestEntityTooLarge, string(last.Code), last.Message)
 		return
 	}
-	writeJSON(w, statusFor(res.Outcome), report.ForPackage(res, meta))
+	r := report.ForPackage(res, meta)
+	writeReport(w, statusFor(res.Outcome), &r)
 }
 
 // isZIP reports whether f starts with a ZIP signature: a local file

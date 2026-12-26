@@ -431,6 +431,12 @@ func (a engineAssertion) fires(sess *xpath.Session, n *xpath.Node, vars map[stri
 	return ok == a.report, nil
 }
 
+// maxMessageBytes is about the longest message a rule gives. A message quotes
+// values of the document, which may be megabytes long, and many failures may
+// quote the same one: it is cut there, so that the failures of a document
+// stay small beside it.
+const maxMessageBytes = 4 << 10
+
 func (a engineAssertion) render(sess *xpath.Session, n *xpath.Node, vars map[string]xpath.Value) (string, error) {
 	var b strings.Builder
 	for _, p := range a.message {
@@ -441,6 +447,12 @@ func (a engineAssertion) render(sess *xpath.Session, n *xpath.Node, vars map[str
 		s, err := p.selectExpr.EvaluateString(xpath.Context{Node: n, Variables: vars, Session: sess})
 		if err != nil {
 			return "", err
+		}
+		if b.Len()+len(s) > maxMessageBytes {
+			// Cut, not at the middle of a character.
+			b.WriteString(strings.ToValidUTF8(s[:max(maxMessageBytes-b.Len(), 0)], ""))
+			b.WriteString("…")
+			break
 		}
 		b.WriteString(s)
 	}
