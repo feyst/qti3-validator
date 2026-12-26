@@ -29,7 +29,10 @@ func SmallMemoryShare(budget int64, maxConcurrent int) int64 {
 // of them that keep as much as they may do not turn each other away.
 func KeptMemoryShare(budget int64) int64 {
 	const mib = 1 << 20
-	return min(budget/12/mib, 64) * mib
+	if share := budget / 12; share >= mib {
+		return min(share/mib, 64) * mib
+	}
+	return budget / 12
 }
 
 // memSem is the memory the validations in progress may reserve together
@@ -50,8 +53,9 @@ func KeptMemoryShare(budget int64) int64 {
 // validation ever waits for them.
 //
 // What is reserved never exceeds the budget. A validation that waits has
-// reserved nothing of the first two parts, and holds nothing else in memory: the application lets go of
-// the document it read and reads it again afterwards. So the validations
+// reserved nothing of the first two parts, and holds nothing else in memory:
+// the application lets go of the document it read and reads it again
+// afterwards. So the validations
 // that wait cost no memory, however many they are; they cannot wait for
 // each other, as none of them holds what another needs; and each is served
 // once the ones that run release enough, as none asks for more than its

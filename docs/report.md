@@ -278,7 +278,7 @@ A report is valid when its outcome is `VALID` or `WARNING`.
 | `unsupported_version` | ERROR | A manifest declares a `<schemaversion>` the service does not support; it was validated against the latest version instead |
 | `missing_manifest` | ERROR | There is no `imsmanifest.xml` in the root of the package |
 | `unsafe_path` | ERROR | An entry name in the package is absolute or contains `..` |
-| `too_large` | ERROR | A file inside the package is larger than `MAX_FILE_SIZE`, or has more nodes than the service has memory to check: the message gives the numbers (see [Memory and CPU](deployment.md#memory-and-cpu)) |
+| `too_large` | ERROR | A file inside the package is larger than `MAX_FILE_SIZE`, or has more nodes than the service has memory to check, or the package has more references than it may keep: the message gives the numbers (see [Memory and CPU](deployment.md#memory-and-cpu)) |
 | `limit_exceeded` | ERROR | The document is nested deeper than `MAX_DEPTH`, has an element with more than 4,096 attributes, or exceeds another parser limit |
 | `warnings_omitted` | WARNING | The note that the rules gave more warnings than `MAX_ERRORS`, and how many were left out (see [Limits](#limits)) |
 | `findings_omitted` | WARNING | The note that findings of a package were left out, and how many: more references of a file do not resolve than `MAX_ERRORS`, or the package has more findings than its report can hold (see [Limits](#limits)) |
@@ -314,10 +314,15 @@ A report is valid when its outcome is `VALID` or `WARNING`.
   code `findings_omitted` on the file says how many were left out.
 - **All findings of a package together:** as many as fit in the memory a
   package may keep, about 5,000 in a container of 256 MiB (see
-  [Memory and CPU](deployment.md#memory-and-cpu)). Of the files after that
-  only the first error is reported, so the verdict on every file stays
-  right, and a warning of the package with code `findings_omitted` says how
+  [Memory and CPU](deployment.md#memory-and-cpu)). Of a file whose
+  findings do not fit any more one error is reported, so the verdict on
+  every file stays right, and a warning of the package with code `findings_omitted` says how
   many findings were left out, in how many files.
+- **References of a package together:** as many as fit in the memory a
+  package may keep, some 14,000 in a container of 256 MiB. References that
+  simply resolve, such as those to images, do not count; those to items,
+  sections and stimuli, and references to variables, do. With more, the
+  package gets a `too_large` error and its references are not checked.
 - **Long messages:** a message that quotes a very long value of the document
   is cut after 4 KiB and ends in "…".
 - **Not limited:** a `too_complex` or `internal` finding, which comes on top

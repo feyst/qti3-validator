@@ -132,7 +132,7 @@ func (v *Validator) validate(ctx context.Context, src *source, req qti.VersionRe
 		// Malformed XML is reported as such, whatever its root.
 		// The check is bound like the checks of a supported document: by
 		// the nesting depth, the attributes of an element and by ctx.
-		if err := xmldoc.CheckLimits(src.data, 0); err != nil {
+		if err := xmldoc.CheckLimits(src.data, 0); err != nil && !errors.Is(err, xmldoc.ErrDeclaration) {
 			return detectionFailure(err)
 		}
 		if err := xmldoc.CheckWellFormed(ctx, bytes.NewReader(src.data), limits.MaxDepth); err != nil {

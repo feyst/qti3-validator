@@ -11,9 +11,9 @@ import (
 )
 
 // The checks find the same with the references a sink keeps as with all of
-// them, for packages of random references.
+// them, for packages of random references and any limit on the findings.
 func TestReferenceSinkKeepsWhatTheChecksNeed(t *testing.T) {
-	files := []string{ManifestName, "t.xml", "s.xml", "s2.xml", "i.xml", "d/i2.xml", "d/a.png", "m.js", "x.xml"}
+	files := []string{ManifestName, "100%.png", "t.xml", "s.xml", "s2.xml", "i.xml", "d/i2.xml", "d/a.png", "m.js", "x.xml"}
 	hrefs := []string{"t.xml", "s.xml", "s2.xml", "i.xml", "d/i2.xml", "a.png", "d/a.png", "m", "m.js", "x.xml", "none.xml", "none2.xml", "../out.xml", "https://example.org/a", "100%.png", "#id", "d/../i.xml"}
 	schemas := map[string]string{ManifestName: SchemaManifest, "t.xml": "qti-assessment-test", "s.xml": "qti-assessment-section", "s2.xml": "qti-assessment-section", "i.xml": "qti-assessment-item", "d/i2.xml": "qti-assessment-item", "x.xml": ""}
 	names := map[string]bool{}
@@ -24,9 +24,10 @@ func TestReferenceSinkKeepsWhatTheChecksNeed(t *testing.T) {
 	for seed := range 2000 {
 		r := rand.New(rand.NewSource(int64(seed)))
 		pick := func() string { return hrefs[r.Intn(len(hrefs))] }
+		maxFindings := []int{1, 2, 3, 1000}[r.Intn(4)]
 		all, kept := PackageContents{Files: files, Documents: map[string]PackageDocument{}}, PackageContents{Files: files, Documents: map[string]PackageDocument{}}
 		for name, schema := range schemas {
-			every, sink := ReferenceSink{}, ReferenceSink{Document: name, Files: names, MaxFindings: 1000}
+			every, sink := ReferenceSink{}, ReferenceSink{Document: name, Files: names, MaxFindings: maxFindings}
 			for range r.Intn(12) {
 				ref := Reference{Kind: RefKind(1 + r.Intn(int(RefCatalogFile))), Href: pick(), Element: "e", Line: r.Intn(9)}
 				switch {
@@ -50,9 +51,9 @@ func TestReferenceSinkKeepsWhatTheChecksNeed(t *testing.T) {
 			all.Documents[name] = PackageDocument{Schema: schema, Refs: every.Refs}
 			kept.Documents[name] = PackageDocument{Schema: schema, Refs: sink.Refs}
 		}
-		want := checkAll(t, all)
+		want := checkUpTo(t, all, maxFindings)
 		found += len(want)
-		if got := checkAll(t, kept); !reflect.DeepEqual(got, want) {
+		if got := checkUpTo(t, kept, maxFindings); !reflect.DeepEqual(got, want) {
 			t.Fatalf("seed %d:\ngot  %+v\nwant %+v", seed, got, want)
 		}
 		if got, want := Inclusions(kept), Inclusions(all); !reflect.DeepEqual(got[ManifestName], want[ManifestName]) || !reflect.DeepEqual(got["x.xml"], want["x.xml"]) {
@@ -61,6 +62,26 @@ func TestReferenceSinkKeepsWhatTheChecksNeed(t *testing.T) {
 	}
 	if found < 10000 {
 		t.Errorf("only %d findings in all", found)
+	}
+}
+
+// More references than are reported: what is left out is counted once for
+// each file, and a file whose href is no valid URI reference is still listed.
+func TestReferenceSinkOfManifest(t *testing.T) {
+	const n = 150
+	files, names := []string{ManifestName}, map[string]bool{ManifestName: true}
+	sink := ReferenceSink{Document: ManifestName, Files: names, MaxFindings: 2}
+	for i := range n {
+		name := fmt.Sprintf("img/100%%_%d.png", i)
+		files, names[name] = append(files, name), true
+		for _, href := range []string{name, fmt.Sprintf("none%d", i), name} { // a resource and its files
+			sink.AddReference(ref(RefManifestFile, href))
+		}
+	}
+	p := PackageContents{Files: files, Documents: map[string]PackageDocument{ManifestName: {Schema: SchemaManifest, Refs: sink.Refs}}}
+	got := checkUpTo(t, p, 2)
+	if len(got) != 3 || !strings.HasPrefix(got[2].Message, "298 further findings") {
+		t.Errorf("got %d findings: %+v", len(got), got)
 	}
 }
 
@@ -100,7 +121,8 @@ func TestCheckReferencesLimit(t *testing.T) {
 	}
 	dropped.Omitted = 1
 	p := PackageContents{Files: []string{"a.xml", "b.xml"}, Documents: map[string]PackageDocument{"a.xml": {Refs: refs}, "b.xml": {Refs: dropped}}}
-	got, err := CheckReferences(t.Context(), p, 4)
+	var got []ReferenceFinding
+	err := CheckReferences(t.Context(), p, 4, func(f ReferenceFinding) { got = append(got, f) })
 	if err != nil || len(got) != 6 {
 		t.Fatalf("got %d findings, %v", len(got), err)
 	}
@@ -111,7 +133,7 @@ func TestCheckReferencesLimit(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := CheckReferences(ctx, p, 4); !errors.Is(err, context.Canceled) {
+	if err := CheckReferences(ctx, p, 4, func(ReferenceFinding) {}); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: got %v", err)
 	}
 }

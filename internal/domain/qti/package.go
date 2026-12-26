@@ -81,6 +81,11 @@ func Inclusions(p PackageContents) map[string][]Inclusion {
 // element without xml:base inherits its parent's.
 type BaseStack []string
 
+// maxBaseBytes is the longest base that is kept. Each of the nested elements
+// adds its own to that of its parent, so without a limit a few megabytes
+// would grow into hundreds. No file of a package has a name that long.
+const maxBaseBytes = 2 << 10
+
 // Push enters an element with the given xml:base, which may be empty, and
 // returns the base that applies to it.
 func (s *BaseStack) Push(base string) string {
@@ -91,6 +96,7 @@ func (s *BaseStack) Push(base string) string {
 			base = JoinBase(parent, base)
 		}
 	}
+	base = CutText(base, maxBaseBytes)
 	*s = append(*s, base)
 	return base
 }

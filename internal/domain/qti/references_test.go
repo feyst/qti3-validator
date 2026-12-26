@@ -42,7 +42,13 @@ func ref(kind RefKind, href string) Reference {
 // checkAll checks the references of a package without a limit.
 func checkAll(t *testing.T, p PackageContents) []ReferenceFinding {
 	t.Helper()
-	findings, err := CheckReferences(t.Context(), p, 0)
+	return checkUpTo(t, p, 0)
+}
+
+func checkUpTo(t *testing.T, p PackageContents, maxFindings int) []ReferenceFinding {
+	t.Helper()
+	var findings []ReferenceFinding
+	err := CheckReferences(t.Context(), p, maxFindings, func(f ReferenceFinding) { findings = append(findings, f) })
 	if err != nil {
 		t.Fatal(err)
 	}

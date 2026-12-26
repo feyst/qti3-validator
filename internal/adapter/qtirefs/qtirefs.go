@@ -77,7 +77,7 @@ func (Reader) ReadReferences(ctx context.Context, data []byte, sink *qti.Referen
 type reader struct {
 	sink     *qti.ReferenceSink
 	root     xml.Name
-	open     []string      // the elements around the current one, as Reference.Within names them
+	open     []xml.Name    // the elements around the current one
 	bases    qti.BaseStack // xml:base of the enclosing manifest elements
 	inCard   bool          // inside qti-file-href, whose text is the reference
 	cardLine int
@@ -91,11 +91,7 @@ func (r *reader) start(t xml.StartElement, line, col int) {
 		r.sink.Refs.Root = t.Name.Local
 	}
 	within := r.open
-	if t.Name.Space == qti.NamespaceASI {
-		r.open = append(r.open, t.Name.Local)
-	} else {
-		r.open = append(r.open, "{"+t.Name.Space+"}"+t.Name.Local)
-	}
+	r.open = append(r.open, t.Name)
 	add := func(kind qti.RefKind, href string) {
 		if href != "" {
 			r.sink.AddReference(qti.Reference{Kind: kind, Href: href, Element: t.Name.Local, Line: line, Column: col})
@@ -113,7 +109,7 @@ func (r *reader) start(t xml.StartElement, line, col int) {
 			if href := attr(t, "", "href"); href != "" && attr(t, "", "parse") != "text" {
 				r.sink.AddReference(qti.Reference{
 					Kind: qti.RefAsset, Href: href, Element: t.Name.Local, Line: line, Column: col,
-					Include: true, Within: "/" + strings.Join(within, "/"),
+					Include: true, Within: elementPath(within),
 				})
 			} else {
 				add(qti.RefAsset, href)
@@ -126,6 +122,27 @@ func (r *reader) start(t xml.StartElement, line, col int) {
 			r.cardText.Reset()
 		}
 	}
+}
+
+// maxNamespaceBytes is how much of a namespace a path has: every element
+// around an XInclude repeats it. The namespaces that matter are far shorter.
+const maxNamespaceBytes = 256
+
+// elementPath is the path to the innermost of the open elements, as
+// Reference.Within names them.
+func elementPath(open []xml.Name) string {
+	var b strings.Builder
+	for _, name := range open {
+		b.WriteByte('/')
+		if name.Space != qti.NamespaceASI {
+			b.WriteString("{" + qti.CutText(name.Space, maxNamespaceBytes) + "}")
+		}
+		b.WriteString(name.Local)
+	}
+	if b.Len() == 0 {
+		return "/"
+	}
+	return b.String()
 }
 
 func (r *reader) end(t xml.EndElement) {

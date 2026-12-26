@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 
 	"qti3-validator/internal/domain/qti"
 )
@@ -15,8 +16,8 @@ const packageKeepLimit = 16 << 20
 // path: the finding, its item in the report, and the slices they are in.
 const findingBytes = 640
 
-// Of a file whose findings are left out, the first error stays, with a
-// message and a path of at most this length.
+// Of a file whose findings are left out one error stays, with a message and
+// a path of at most this length.
 const omittedTextBytes = 512
 
 // packageMemory counts what a package keeps in memory while its documents
@@ -35,7 +36,8 @@ type packageMemory struct {
 	sinks    bool  // a sink ran full
 	last     *qti.ReferenceSink
 	// What was left out for lack of room.
-	files, errors, warnings int
+	files            map[string]bool // of these files
+	errors, warnings int
 }
 
 // newPackageMemory returns the count for a package with the files names.
@@ -68,8 +70,8 @@ func (k *packageMemory) referencesFull() bool {
 	return k.sinks
 }
 
-// add counts the findings of a file. When they do not fit any more, only the
-// first error stays: the verdict on the file is the same without the others.
+// add counts the findings of a file. When they do not fit any more, only
+// those stay that the verdict on the file rests on.
 // It reports false when the service has no room for what the package keeps.
 func (k *packageMemory) add(fr *qti.FileResult) bool {
 	if size := findingsSize(fr.Errors) + findingsSize(fr.Warnings); size <= k.findings {
@@ -84,22 +86,32 @@ func (k *packageMemory) reserve() bool {
 	return k.memory == nil || k.memory.Keep(2*k.half-k.findings-k.refs)
 }
 
-// omit leaves out the findings of a file but its first error. That one is
-// not counted: there is one for a file at most, and it is small.
+// omit leaves out the findings of a file but one error, and the warnings that
+// its content was not checked. The error is the first one, or the one that
+// says why the validation stopped, which makes it an exception in the
+// report. These are not counted: there are one or two for a file, and they
+// are small.
 func (k *packageMemory) omit(fr *qti.FileResult) {
-	k.files++
-	k.warnings += len(fr.Warnings)
-	fr.Warnings = nil
-	if len(fr.Errors) == 0 {
-		return
+	errs, warnings := len(fr.Errors), len(fr.Warnings)
+	fr.Warnings = slices.DeleteFunc(slices.Clone(fr.Warnings), func(f qti.Finding) bool { return f.Code != qti.CodeNotChecked })
+	if errs > 0 {
+		stays := fr.Errors[0]
+		for _, f := range fr.Errors {
+			if f.Code == qti.CodeTooComplex || f.Code == qti.CodeInternal {
+				stays = f
+			}
+		}
+		stays.Message = qti.CutText(stays.Message, omittedTextBytes)
+		if len(stays.Path) > omittedTextBytes {
+			stays.Path = "" // a part of a path is not a path
+		}
+		fr.Errors = []qti.Finding{stays}
 	}
-	k.errors += len(fr.Errors) - 1
-	first := fr.Errors[0]
-	first.Message = qti.CutText(first.Message, omittedTextBytes)
-	if len(first.Path) > omittedTextBytes {
-		first.Path = "" // a part of a path is not a path
+	if left := errs - len(fr.Errors) + warnings - len(fr.Warnings); left > 0 {
+		k.leftOut(fr.File)
+		k.errors += errs - len(fr.Errors)
+		k.warnings += warnings - len(fr.Warnings)
 	}
-	fr.Errors = []qti.Finding{first}
 }
 
 func findingsSize(findings []qti.Finding) int64 {
@@ -110,37 +122,41 @@ func findingsSize(findings []qti.Finding) int64 {
 	return size
 }
 
-// addReferenceFindings adds the findings of the reference checks to a
-// package, as long as there is room. An error that is left out still counts
-// for the verdict on its file.
-func (k *packageMemory) addReferenceFindings(res *qti.PackageResult, findings []qti.ReferenceFinding) {
-	hasError := map[string]bool{}
-	for i := range res.Files {
-		hasError[res.Files[i].File] = len(res.Files[i].Errors) > 0
-	}
-	omitted := map[string]bool{}
-	fits := findings[:0:0]
-	for _, f := range findings {
-		size := int64(findingBytes + len(f.Message))
-		switch {
-		case size <= k.findings:
-			k.findings -= size
-		case !f.Warning && !hasError[f.File]:
-			f.Message = qti.CutText(f.Message, omittedTextBytes) // its first error stays
-		default:
-			if f.Warning {
-				k.warnings++
-			} else {
-				k.errors++
-			}
-			omitted[f.File] = true
-			continue
+// addReferenceFinding adds a finding of the reference checks to a package,
+// as long as there is room. The first error of a file always stays, so that
+// the file has one. It reports false when the service has no room for what
+// the package keeps.
+func (k *packageMemory) addReferenceFinding(to *referenceFindings, f qti.ReferenceFinding) bool {
+	size := int64(findingBytes + len(f.Message))
+	switch {
+	case size <= k.findings:
+		k.findings -= size
+	case !f.Warning && to.files[f.File] != nil && !to.hasError(f.File):
+		f.Message = qti.CutText(f.Message, omittedTextBytes)
+	default:
+		k.leftOut(f.File)
+		if f.Warning {
+			k.warnings++
+		} else {
+			k.errors++
+			// The verdict counts it all the same.
+			to.res.Outcome = to.res.Outcome.Worse(qti.OutcomeInvalid)
 		}
-		hasError[f.File] = hasError[f.File] || !f.Warning
-		fits = append(fits, f)
+		return true
 	}
-	k.files += len(omitted)
-	applyReferenceFindings(res, fits)
+	to.add(f)
+	return k.reserve()
+}
+
+// release gives back the room of references that are replaced, of a file
+// that is read again as a fragment.
+func (k *packageMemory) release(refs qti.DocumentReferences) { k.refs += refs.Bytes }
+
+func (k *packageMemory) leftOut(file string) {
+	if k.files == nil {
+		k.files = map[string]bool{}
+	}
+	k.files[file] = true
 }
 
 // note adds a warning to the package when findings were left out.
@@ -150,5 +166,5 @@ func (k *packageMemory) note(res *qti.PackageResult) {
 	}
 	res.Warnings = append(res.Warnings, qti.Finding{Code: qti.CodeFindingsOmitted, Message: fmt.Sprintf(
 		"%d errors and %d warnings in %d files were left out: the findings of the package take more than the %s that its report may take in memory. A file with errors still has at least one of them in the report.",
-		k.errors, k.warnings, k.files, mebibytes(k.half))})
+		k.errors, k.warnings, len(k.files), mebibytes(k.half))})
 }

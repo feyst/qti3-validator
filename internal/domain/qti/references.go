@@ -64,6 +64,11 @@ type DocumentReferences struct {
 	// Omitted is the number of references that do not resolve and that were
 	// left out of References, beyond those that are reported.
 	Omitted int
+	// Listed are files of the package that a manifest lists in references
+	// that were left out.
+	Listed []string
+	// Bytes is what all this counts for against ReferenceSink.Room.
+	Bytes int64
 }
 
 // PackageDocument is a validated XML document of a package.
@@ -116,12 +121,13 @@ var builtinVariables = map[string]bool{"numAttempts": true, "duration": true, "c
 // declare. References to other hosts (URLs with a
 // scheme) are not checked.
 //
-// At most maxFindings errors and as many warnings are given for one file,
-// and one more warning that says how many findings were left out; zero sets
-// no limit. When ctx is done it stops with its error, and the findings so
-// far.
-func CheckReferences(ctx context.Context, p PackageContents, maxFindings int) ([]ReferenceFinding, error) {
-	c := refChecker{ctx: ctx, files: map[string]bool{}, p: p, maxFindings: maxFindings}
+// It gives each finding to report as it finds it: those of a package may
+// take more memory together than the caller has for them. At most
+// maxFindings errors and as many warnings are given for one file, and one
+// more warning that says how many findings were left out; zero sets no
+// limit. When ctx is done it stops with its error.
+func CheckReferences(ctx context.Context, p PackageContents, maxFindings int, report func(ReferenceFinding)) error {
+	c := refChecker{ctx: ctx, files: map[string]bool{}, p: p, maxFindings: maxFindings, report: report}
 	for _, f := range p.Files {
 		c.files[f] = true
 	}
@@ -138,10 +144,13 @@ func CheckReferences(ctx context.Context, p PackageContents, maxFindings int) ([
 		c.checkDocument(name, listed)
 	}
 	c.checkTests(names)
-	if c.stopped() {
-		return c.out, ctx.Err()
+	if c.stopped() || ctx.Err() != nil {
+		return ctx.Err()
 	}
 	if hasManifest {
+		for _, f := range p.Documents[ManifestName].Refs.Listed {
+			listed[f] = true
+		}
 		for _, f := range p.Files {
 			if f != ManifestName && !listed[f] {
 				c.add(f, 0, 0, CheckFileInManifest, true, "%s is in the package but not listed in %s.", f, ManifestName)
@@ -149,7 +158,7 @@ func CheckReferences(ctx context.Context, p PackageContents, maxFindings int) ([
 		}
 	}
 	c.noteOmitted()
-	return c.out, nil
+	return nil
 }
 
 type refChecker struct {
@@ -157,7 +166,7 @@ type refChecker struct {
 	p           PackageContents
 	files       map[string]bool
 	maxFindings int // per file and severity; zero sets no limit
-	out         []ReferenceFinding
+	report      func(ReferenceFinding)
 	// counts are the findings of each file, those left out included.
 	counts map[string]*findingCount
 	steps  int
@@ -212,7 +221,7 @@ func (c *refChecker) noteOmitted() {
 		if n == 1 {
 			what = "1 further finding of the reference checks was"
 		}
-		c.out = append(c.out, ReferenceFinding{Warning: true, Finding: Finding{
+		c.report(ReferenceFinding{Warning: true, Finding: Finding{
 			Code: CodeFindingsOmitted, File: name,
 			Message: fmt.Sprintf("%s left out: only the first %d errors and the first %d warnings of a file are reported (MAX_ERRORS).", what, c.maxFindings, c.maxFindings),
 		}})
@@ -289,7 +298,7 @@ func (c *refChecker) add(file string, line, col int, check string, warning bool,
 		return
 	}
 	*kept++
-	c.out = append(c.out, ReferenceFinding{Warning: warning, Finding: Finding{
+	c.report(ReferenceFinding{Warning: warning, Finding: Finding{
 		Code: CodeReference, Rule: check, File: file, Line: line, Column: col, Message: CutMessage(fmt.Sprintf(format, args...)),
 	}})
 }

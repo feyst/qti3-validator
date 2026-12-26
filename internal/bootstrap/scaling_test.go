@@ -210,7 +210,7 @@ func scalingCases() []scalingCase {
 		{name: "xml/comments and processing instructions", doc: bodyOf(`<!-- c %d --><?pi d%d?><p>x</p>`), want: "valid"},
 		{name: "xml/long names", doc: bodyOf(`<` + strings.Repeat("n", 60) + `%d/>`), want: string(qti.CodeValidation)},
 		{name: "xml/long attribute values", doc: bodyOf(`<p class="` + strings.Repeat("v ", 100) + `">x</p>`), want: "valid"},
-		{name: "xml/huge text", n: 20000, want: "valid", doc: func(n int) string {
+		{name: "xml/huge text", n: 20000, most: 80000, want: "valid", doc: func(n int) string {
 			return item(response, `<p>`+strings.Repeat("word and another ", n)+`</p>`, "")
 		}},
 		{name: "xml/mixed content", doc: bodyOf(`<p>a <em>b</em> c <strong>d</strong> e &amp; f</p>`), want: "valid"},

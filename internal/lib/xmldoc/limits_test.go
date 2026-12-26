@@ -52,12 +52,26 @@ func TestLongestPath(t *testing.T) {
 		`<a><!--<bbbbbbbbbbbb>--><p:b></p:b></a>`: int64(len("/a/p:b")),
 		``: 0,
 	} {
-		if got := LongestPath([]byte(doc), 0); got != want {
+		if got, _ := LongestPath([]byte(doc), 0); got != want {
 			t.Errorf("%s: got %d, want %d", doc, got, want)
 		}
 	}
-	if got := LongestPath([]byte("<a><b><c/></b></a>"), 2); got != 4 {
-		t.Errorf("two levels: got %d, want 4", got)
+	if got, nodes := LongestPath([]byte("<a><b x='1'><c/></b></a>"), 2); got != 4 || nodes != 3 {
+		t.Errorf("two levels: got %d and %d nodes, want 4 and 3", got, nodes)
+	}
+}
+
+// What comes after a markup declaration is not looked at, so none passes: a
+// decoder could read on where the scan thinks a comment starts.
+func TestCheckLimitsStopsAtDeclarations(t *testing.T) {
+	for _, declaration := range []string{`<!DOCTYPE a>`, `<!X ">" "<!--">`, `<!`, `<![X[`} {
+		doc := "<a>" + declaration + strings.Repeat("<a>", 10)
+		if err := CheckLimits([]byte(doc), 5); !errors.Is(err, ErrDeclaration) {
+			t.Errorf("%s: got %v", declaration, err)
+		}
+	}
+	if err := CheckLimits([]byte("<a><a><!X>"), 1); errors.Is(err, ErrDeclaration) || err == nil {
+		t.Errorf("a limit before the declaration: got %v", err)
 	}
 }
 
@@ -73,7 +87,7 @@ func FuzzCheckLimits(f *testing.F) {
 		var tags []scannedTag
 		scan(data, func(s scannedTag) bool { tags = append(tags, s); return true })
 		_ = CheckLimits(data, 3)
-		_ = LongestPath(data, 0)
+		_, _ = LongestPath(data, 0)
 		dec := xml.NewDecoder(bytes.NewReader(data))
 		var want []scannedTag
 		for {
@@ -86,7 +100,7 @@ func FuzzCheckLimits(f *testing.F) {
 			}
 			switch e := tok.(type) {
 			case xml.Directive:
-				return // may hold "<" and ">" of its own; the callers refuse it
+				return // the scan ends here
 			case xml.StartElement:
 				want = append(want, scannedTag{name: len(qualified(e.Name)), attributes: len(e.Attr)})
 			case xml.EndElement:

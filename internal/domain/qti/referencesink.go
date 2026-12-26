@@ -1,11 +1,17 @@
 package qti
 
+import (
+	"hash/fnv"
+	"io"
+)
+
 // ReferenceSink collects what one document of a package refers to, as far as
 // CheckReferences needs it. A document can hold hundreds of thousands of
 // references, each of which takes ten times its bytes in memory, and those of
 // all documents are kept until the last one was read. So a reference that
 // resolves, and that no later check needs, is dropped at once, and of those
-// that do not resolve only as many are kept as are reported.
+// that do not resolve only as many are kept as are reported. Of a file that a
+// manifest lists in a reference that is dropped, its name is kept.
 //
 // What must be kept counts against Room, which the documents of a package
 // share. When it runs out the sink is Full, and takes no more.
@@ -30,7 +36,35 @@ type ReferenceSink struct {
 	full             bool
 	errors, warnings int
 	listed           map[string]bool // files a manifest reference was kept for
-	dropped          string          // the last file a manifest reference was dropped for
+	dropped          map[uint64]bool // hashes of the files manifest references were dropped for
+}
+
+// maxDropped is for how many files dropped manifest references are counted
+// once each. A resource and its file name the same one, and with more files
+// than this that are missing the count includes both.
+const maxDropped = 10_000
+
+// dropManifestFile records that the reference to a file is dropped, and
+// reports whether it is the first one to that file.
+func (s *ReferenceSink) dropManifestFile(target string) bool {
+	h := fnv.New64a()
+	_, _ = io.WriteString(h, target)
+	sum := h.Sum64()
+	if s.dropped[sum] {
+		return false
+	}
+	if s.dropped == nil {
+		s.dropped = map[uint64]bool{}
+	}
+	if len(s.dropped) < maxDropped {
+		s.dropped[sum] = true
+	}
+	// An href that is no valid URI reference may still name a file, which
+	// is then listed (locate).
+	if s.Files[target] && s.take(declaredBytes, target) {
+		s.Refs.Listed = append(s.Refs.Listed, target)
+	}
+	return true
 }
 
 // What an entry of DocumentReferences takes, beside its strings: the entry,
@@ -62,6 +96,7 @@ func (s *ReferenceSink) take(n int, texts ...string) bool {
 		return false
 	}
 	*s.Room -= int64(n)
+	s.Refs.Bytes += int64(n)
 	return true
 }
 
@@ -78,22 +113,23 @@ func (s *ReferenceSink) AddReference(ref Reference) {
 // needed reports whether CheckReferences needs a reference: it gives a
 // finding that is reported, or what it refers to matters later on.
 func (s *ReferenceSink) needed(ref Reference) bool {
-	probe := refChecker{files: s.Files}
+	fails, warning := false, false
+	probe := refChecker{files: s.Files, report: func(f ReferenceFinding) { fails, warning = true, f.Warning }}
 	target := probe.checkOne(s.Document, ref)
 	if ref.Kind == RefManifestFile {
-		// A resource and its file name the same one: once is enough.
-		if s.listed[target] || target == s.dropped {
-			return false
+		if s.listed[target] {
+			return false // a resource and its file name the same one: once is enough
 		}
 	}
-	if len(probe.out) > 0 {
+	if fails {
 		count := &s.errors
-		if probe.out[0].Warning {
+		if warning {
 			count = &s.warnings
 		}
 		if *count >= s.MaxFindings {
-			s.Refs.Omitted++
-			s.dropped = target
+			if ref.Kind != RefManifestFile || s.dropManifestFile(target) {
+				s.Refs.Omitted++
+			}
 			return false
 		}
 		*count++
@@ -109,7 +145,7 @@ func (s *ReferenceSink) needed(ref Reference) bool {
 	}
 	// The target of an XInclude is a fragment, and the type of the target is
 	// checked for a kind of reference that has one.
-	return len(probe.out) > 0 || ref.Include || rules[ref.Kind].schema != ""
+	return fails || ref.Include || rules[ref.Kind].schema != ""
 }
 
 // AddItemRef adds an item reference.

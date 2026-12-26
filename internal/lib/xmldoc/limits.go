@@ -2,6 +2,7 @@ package xmldoc
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 )
 
@@ -20,6 +21,11 @@ func (e *AttributesError) Error() string {
 	return fmt.Sprintf("line %d: an element has more than %d attributes", e.Line, MaxAttributes)
 }
 
+// ErrDeclaration reports a markup declaration, such as a DOCTYPE. The
+// readers of this service refuse one, and where it ends depends on quotes and
+// comments inside it.
+var ErrDeclaration = errors.New("a markup declaration")
+
 // CheckLimits looks for what makes encoding/xml take far more memory than
 // the size of a document, before a decoder reads it: elements nested deeper
 // than maxDepth, each of which Decoder.Token keeps until it is closed, and an
@@ -27,14 +33,15 @@ func (e *AttributesError) Error() string {
 // as one token. A megabyte of "<a>" takes over 30 MiB otherwise, and one of
 // ` a=""` over 20.
 //
-// It fails with a *DepthError or an *AttributesError. Zero or less for
-// maxDepth sets no limit on the depth. It is one pass over the markup that
-// allocates nothing, and expects no well-formed document: any other input
-// passes, or fails one of the two limits, and is left to the decoder.
+// It fails with a *DepthError, an *AttributesError, or ErrDeclaration at the
+// first markup declaration, as it does not look for its limits after one.
+// Zero or less for maxDepth sets no limit on the depth. It is one pass over
+// the markup that allocates nothing, and expects no well-formed document:
+// input that is none passes up to where the decoder fails.
 func CheckLimits(data []byte, maxDepth int) error {
 	depth := 0
 	var failure error
-	scan(data, func(t scannedTag) bool {
+	declared := scan(data, func(t scannedTag) bool {
 		switch {
 		case t.end:
 			depth--
@@ -51,15 +58,18 @@ func CheckLimits(data []byte, maxDepth int) error {
 		}
 		return true
 	})
+	if failure == nil && declared {
+		return ErrDeclaration
+	}
 	return failure
 }
 
-// LongestPath returns the length in bytes of the longest path of an element
+// LongestPath returns the number of elements and attributes in data, and the length in bytes of the longest path of an element
 // in data, written as "/root/child/grandchild" with the names as they are in
 // the document, down to maxDepth levels; zero or less sets no limit. A finding holds the path of its
 // element, so this and the number of findings bound what they take together.
-func LongestPath(data []byte, maxDepth int) int64 {
-	var longest, length int64
+func LongestPath(data []byte, maxDepth int) (longest, nodes int64) {
+	var length int64
 	var open []int
 	scan(data, func(t scannedTag) bool {
 		if t.end {
@@ -73,13 +83,14 @@ func LongestPath(data []byte, maxDepth int) int64 {
 			return false // the schema check stops here
 		}
 		longest = max(longest, length+int64(t.name)+1)
+		nodes += 1 + int64(t.attributes)
 		if !t.empty {
 			open = append(open, t.name)
 			length += int64(t.name) + 1
 		}
 		return true
 	})
-	return longest
+	return longest, nodes
 }
 
 func lineAt(data []byte, offset int) int { return 1 + bytes.Count(data[:offset], []byte("\n")) }
@@ -93,9 +104,10 @@ type scannedTag struct {
 }
 
 // scan calls tag for every start and end tag of data, until it returns
-// false. Comments, CDATA sections, processing instructions and a DOCTYPE are
-// skipped, and markup that does not end ends the scan.
-func scan(data []byte, tag func(scannedTag) bool) {
+// false. Comments, CDATA sections and processing instructions are skipped,
+// and markup that does not end ends the scan. So does a markup declaration,
+// for which it returns true.
+func scan(data []byte, tag func(scannedTag) bool) (declaration bool) {
 	at := 0
 	// skip moves past the next occurrence of mark, from skipped bytes on.
 	skip := func(skipped int, mark string) bool {
@@ -112,7 +124,7 @@ func scan(data []byte, tag func(scannedTag) bool) {
 	for {
 		lt := bytes.IndexByte(data[at:], '<')
 		if lt < 0 {
-			return
+			return false
 		}
 		at += lt
 		rest := data[at:]
@@ -125,7 +137,7 @@ func scan(data []byte, tag func(scannedTag) bool) {
 		case bytes.HasPrefix(rest, []byte("<?")):
 			ok = skip(len("<?"), "?>")
 		case bytes.HasPrefix(rest, []byte("<!")):
-			ok = skip(len("<!"), ">")
+			return true
 		case bytes.HasPrefix(rest, []byte("</")):
 			if ok = tag(scannedTag{offset: at, end: true}); ok {
 				ok = skip(len("</"), ">")
@@ -137,7 +149,7 @@ func scan(data []byte, tag func(scannedTag) bool) {
 			at += length
 		}
 		if !ok {
-			return
+			return false
 		}
 	}
 }

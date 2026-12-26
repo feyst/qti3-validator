@@ -179,6 +179,7 @@ func (v *Validator) decide(ctx context.Context, outcomes []fileOutcome, res *qti
 			}
 			res.Files[u.index], u.outcome = fr, outcome
 			if doc != nil {
+				kept.release(contents.Documents[name].Refs)
 				contents.Documents[name] = *doc
 			}
 		}
@@ -428,8 +429,19 @@ func (v *Validator) checkReferences(ctx context.Context, res *qti.PackageResult,
 			"the references between the files of the package were not checked: the documents have more of them than fit in the %s a package may keep of them", mebibytes(kept.half))})
 		return
 	}
-	findings, err := qti.CheckReferences(ctx, contents, v.limits.MaxErrors)
-	kept.addReferenceFindings(res, findings)
+	checking, stopChecking := context.WithCancel(ctx)
+	defer stopChecking()
+	findings := newReferenceFindings(res)
+	busy := false
+	err := qti.CheckReferences(checking, contents, v.limits.MaxErrors, func(f qti.ReferenceFinding) {
+		if !busy && !kept.addReferenceFinding(findings, f) {
+			busy = true
+			stopChecking()
+		}
+	})
+	if busy {
+		err = ErrMemoryBusy
+	}
 	alreadySaid := slices.ContainsFunc(res.Errors, func(f qti.Finding) bool { return f.Code == qti.CodeTooComplex })
 	if stop, stopped := stopFinding(err); stopped && !alreadySaid {
 		stop.Message += "; the references between the files of the package were not all checked"
@@ -437,30 +449,43 @@ func (v *Validator) checkReferences(ctx context.Context, res *qti.PackageResult,
 	}
 }
 
-// applyReferenceFindings adds the findings of the reference checks to the
-// files they are about, or to the package when that file was not validated
-// as a QTI document, such as an image.
-func applyReferenceFindings(res *qti.PackageResult, findings []qti.ReferenceFinding) {
+// referenceFindings adds the findings of the reference checks to the files
+// they are about, or to the package when that file was not validated as a
+// QTI document, such as an image.
+type referenceFindings struct {
+	res   *qti.PackageResult
+	files map[string]*qti.FileResult
+}
+
+func newReferenceFindings(res *qti.PackageResult) *referenceFindings {
 	files := map[string]*qti.FileResult{}
 	for i := range res.Files {
 		if !res.Files[i].Skipped {
 			files[res.Files[i].File] = &res.Files[i]
 		}
 	}
-	for _, f := range findings {
-		fr := files[f.File]
-		switch {
-		case fr == nil && f.Warning:
-			res.Warnings = append(res.Warnings, f.Finding)
-		case fr == nil:
-			res.Fail(qti.OutcomeInvalid, f.Finding)
-		case f.Warning:
-			fr.Warnings = append(fr.Warnings, f.Finding)
-		default:
-			fr.Errors = append(fr.Errors, f.Finding)
-			fr.Valid = false
-			res.Outcome = res.Outcome.Worse(qti.OutcomeInvalid)
-		}
+	return &referenceFindings{res: res, files: files}
+}
+
+// hasError reports whether a validated file has an error in the report.
+func (r *referenceFindings) hasError(file string) bool {
+	fr := r.files[file]
+	return fr != nil && len(fr.Errors) > 0
+}
+
+func (r *referenceFindings) add(f qti.ReferenceFinding) {
+	fr := r.files[f.File]
+	switch {
+	case fr == nil && f.Warning:
+		r.res.Warnings = append(r.res.Warnings, f.Finding)
+	case fr == nil:
+		r.res.Fail(qti.OutcomeInvalid, f.Finding)
+	case f.Warning:
+		fr.Warnings = append(fr.Warnings, f.Finding)
+	default:
+		fr.Errors = append(fr.Errors, f.Finding)
+		fr.Valid = false
+		r.res.Outcome = r.res.Outcome.Worse(qti.OutcomeInvalid)
 	}
 }
 

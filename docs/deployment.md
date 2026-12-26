@@ -133,7 +133,9 @@ no memory within `REQUEST_TIMEOUT`, or that would be one too many waiting,
 gets 503 with `Retry-After`. Two large documents that do not fit together
 are validated one after the other; neither is slowed down by the other.
 
-A validation that waits holds nothing: no slot, and no memory. It gives up
+A validation that waits holds nothing: no slot, and no memory, except what a
+package keeps of the documents it is done with, which has a part of the
+budget of its own (see below). It gives up
 what it reserved and lets go of the document it read, and reads it again
 from the upload once it has its room: from `/tmp`, or for an upload under
 256 KiB from the copy the service holds of it (see
@@ -228,8 +230,8 @@ to spare.
 With 256 MiB the service validates any QTI content up to `MAX_REQUEST_SIZE`
 (10 MiB) that is made of text, interactions and declarations, and refuses
 documents of more than some 700,000 nodes. To take every document up to
-`MAX_REQUEST_SIZE` whatever it is made of, give the container 1 GiB. The
-levers:
+`MAX_REQUEST_SIZE` give the container 1 GiB: that is enough for all but the
+last row of the table above, which it takes up to 9.6 MiB. The levers:
 
 - **More memory:** the budget follows the container's limit, and with it both
   the largest document and how many validations run beside each other.

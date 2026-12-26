@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -46,7 +47,11 @@ func (s *Server) filePart(w http.ResponseWriter, r *http.Request) (*multipart.Pa
 				writeReadError(w, err, "request is larger than the configured MAX_PACKAGE_SIZE")
 				return nil, false
 			}
-			writeError(w, http.StatusBadRequest, codeInvalidRequest, `multipart field "file" is missing`)
+			message := `multipart field "file" is missing`
+			if errors.Is(err, errPartHeader) {
+				message = fmt.Sprintf("the headers of a part of the multipart body, or the text before its first part, are longer than %d KiB", maxPartHeader>>10)
+			}
+			writeError(w, http.StatusBadRequest, codeInvalidRequest, message)
 			return nil, false
 		}
 		if part.FormName() == "file" {
