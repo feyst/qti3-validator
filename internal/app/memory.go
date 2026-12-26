@@ -27,15 +27,16 @@ func memoryToRead(size int64) int64 { return readMemoryBase + readMemoryPerByte*
 // schema check also gives an IDREF that does not resolve its path, within
 // MaxErrors. It counts twice: the path is built from that of the parent.
 // With a MAX_ERRORS of a million, a small document still has no more than a
-// few findings for each of its elements and attributes.
+// few findings for each of its elements and attributes, and of the values in
+// an attribute that is a list, such as one of IDREFs.
 func memoryForPaths(data []byte, limits qti.Limits) int64 {
-	longest, nodes := xmldoc.LongestPath(data, limits.MaxDepth)
-	return 2 * 2 * longest * min(int64(limits.MaxErrors), findingsPerNode*nodes)
+	longest, places := xmldoc.LongestPath(data, limits.MaxDepth)
+	return 2 * 2 * longest * min(int64(limits.MaxErrors), findingsPerPlace*places)
 }
 
-// findingsPerNode is more findings than an element or attribute has of its
-// own.
-const findingsPerNode = 8
+// findingsPerPlace is more findings than an element, attribute or value has
+// of its own.
+const findingsPerPlace = 8
 
 // reserveToRead reserves what reading a document of up to size bytes and
 // checking it against its schema takes. On failure it returns the finding

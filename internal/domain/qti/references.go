@@ -404,6 +404,10 @@ func (c *refChecker) checkTests(names []string) {
 				c.checkRepeatedSection(name, section)
 			}
 			for _, cycle := range found.cycles {
+				if c.full(name) {
+					c.count(name).omitted++
+					continue
+				}
 				c.add(name, 0, 0, CheckSectionRefCycle, false,
 					"%s includes itself with qti-assessment-section-ref (%s) in test %s; a section cannot be a part of itself.",
 					cycle[0], strings.Join(cycle, " includes "), name)
@@ -520,7 +524,8 @@ type testItemRefs struct {
 	repeated []string
 	// cycles are the section documents that include themselves, directly or
 	// through other sections, once each: the documents from the section to
-	// itself, in the order they include each other.
+	// itself, in the order they include each other. Those beyond the ones
+	// that are reported are nil.
 	cycles [][]string
 }
 
@@ -551,11 +556,19 @@ func (c *refChecker) testItems(test string) testItemRefs {
 	// from test down. One that is among them includes itself, which is not
 	// being included more than once: sectionCycles finds those.
 	type inclusion struct {
-		doc  string
-		from []string
+		doc string
+		by  *inclusion
+	}
+	includesItself := func(in *inclusion) bool {
+		for by := in.by; by != nil; by = by.by {
+			if by.doc == in.doc {
+				return true
+			}
+		}
+		return false
 	}
 	visits := map[string]int{}
-	queue := []inclusion{{doc: test}}
+	queue := []*inclusion{{doc: test}}
 	for len(queue) > 0 {
 		in := queue[0]
 		queue = queue[1:]
@@ -563,7 +576,7 @@ func (c *refChecker) testItems(test string) testItemRefs {
 		if c.stopped() {
 			return found
 		}
-		if slices.Contains(in.from, doc) {
+		if includesItself(in) {
 			continue
 		}
 		visits[doc]++
@@ -573,7 +586,6 @@ func (c *refChecker) testItems(test string) testItemRefs {
 		if visits[doc] > 1 {
 			continue
 		}
-		from := append(slices.Clone(in.from), doc)
 		for _, site := range c.itemSites(doc) {
 			if c.stopped() {
 				return found
@@ -581,7 +593,7 @@ func (c *refChecker) testItems(test string) testItemRefs {
 			found.add(site.identifier, itemRefSite{doc: doc, target: site.target})
 		}
 		for _, target := range c.sections(doc) {
-			queue = append(queue, inclusion{doc: target, from: from})
+			queue = append(queue, &inclusion{doc: target, by: in})
 		}
 	}
 	found.cycles = c.sectionCycles(test)
@@ -652,7 +664,11 @@ func (c *refChecker) sectionCycles(start string) [][]string {
 			case open:
 				if !closed[target] {
 					closed[target] = true
-					cycles = append(cycles, append(slices.Clone(within[slices.Index(within, target):]), target))
+					var cycle []string
+					if c.maxFindings == 0 || len(cycles) < c.maxFindings {
+						cycle = append(slices.Clone(within[slices.Index(within, target):]), target)
+					}
+					cycles = append(cycles, cycle)
 				}
 			case done:
 			default:

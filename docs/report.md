@@ -319,9 +319,10 @@ A report is valid when its outcome is `VALID` or `WARNING`.
   every file stays right, and a warning of the package with code `findings_omitted` says how
   many findings were left out, in how many files.
 - **References of a package together:** as many as fit in the memory a
-  package may keep, some 14,000 in a container of 256 MiB. References that
-  simply resolve, such as those to images, do not count; those to items,
-  sections and stimuli, and references to variables, do. With more, the
+  package may keep, some 7,000 references to items in a container of
+  256 MiB, or twice as many of the others that count: those to sections and
+  stimuli, those to variables of items, and the files that the manifest
+  lists. Links that resolve, such as those to images, do not count. With more, the
   package gets a `too_large` error and its references are not checked.
 - **Long messages:** a message that quotes a very long value of the document
   is cut after 4 KiB and ends in "…".

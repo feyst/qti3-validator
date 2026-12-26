@@ -213,7 +213,7 @@ with a volume on `/tmp` and 2 CPUs it is 184 MiB: 8 MiB for small documents,
 15 MiB for what packages keep and 161 MiB for one large document, which the
 service logs at startup. It is
 never less than 32 MiB, of which one document may take 26 MiB; in a
-container that small, or with `/tmp` in memory, any document over 4.5 MiB
+container that small, or with `/tmp` in memory, any document over 4.1 MiB
 gets 413, as reading it alone takes more.
 
 The memory limit is the least of the limits of the service's control group

@@ -56,8 +56,8 @@ func TestLongestPath(t *testing.T) {
 			t.Errorf("%s: got %d, want %d", doc, got, want)
 		}
 	}
-	if got, nodes := LongestPath([]byte("<a><b x='1'><c/></b></a>"), 2); got != 4 || nodes != 3 {
-		t.Errorf("two levels: got %d and %d nodes, want 4 and 3", got, nodes)
+	if got, places := LongestPath([]byte("<a><b x='1 2&#32;3'><c/></b></a>"), 2); got != 4 || places != 5 {
+		t.Errorf("two levels: got %d and %d places, want 4 and 5", got, places)
 	}
 }
 
@@ -69,6 +69,17 @@ func TestCheckLimitsStopsAtDeclarations(t *testing.T) {
 		if err := CheckLimits([]byte(doc), 5); !errors.Is(err, ErrDeclaration) {
 			t.Errorf("%s: got %v", declaration, err)
 		}
+	}
+	// The one of a DOCTYPE is skipped, and the limits hold after it.
+	doctype := `<?xml version="1.0"?><!DOCTYPE a [<!ENTITY b "]>"><!-- " -->]>`
+	if err := CheckLimits([]byte(doctype+"<a><a/></a>"), 5); err != nil {
+		t.Errorf("a DOCTYPE: got %v", err)
+	}
+	if _, ok := errors.AsType[*DepthError](CheckLimits([]byte(doctype+strings.Repeat("<a>", 10)), 5)); !ok {
+		t.Error("nesting after a DOCTYPE passes")
+	}
+	if err := CheckLimits([]byte(doctype+doctype), 5); !errors.Is(err, ErrDeclaration) {
+		t.Errorf("two: got %v", err)
 	}
 	if err := CheckLimits([]byte("<a><a><!X>"), 1); errors.Is(err, ErrDeclaration) || err == nil {
 		t.Errorf("a limit before the declaration: got %v", err)
@@ -90,6 +101,7 @@ func FuzzCheckLimits(f *testing.F) {
 		_, _ = LongestPath(data, 0)
 		dec := xml.NewDecoder(bytes.NewReader(data))
 		var want []scannedTag
+		declared := false
 		for {
 			tok, err := dec.RawToken()
 			if errors.Is(err, io.EOF) {
@@ -100,7 +112,10 @@ func FuzzCheckLimits(f *testing.F) {
 			}
 			switch e := tok.(type) {
 			case xml.Directive:
-				return // the scan ends here
+				if len(want) > 0 || declared {
+					return // the scan ends here
+				}
+				declared = true
 			case xml.StartElement:
 				want = append(want, scannedTag{name: len(qualified(e.Name)), attributes: len(e.Attr)})
 			case xml.EndElement:

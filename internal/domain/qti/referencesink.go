@@ -35,7 +35,7 @@ type ReferenceSink struct {
 
 	full             bool
 	errors, warnings int
-	listed           map[string]bool // files a manifest reference was kept for
+	listed           map[string]bool // files a manifest reference was kept for, or that are in Refs.Listed
 	dropped          map[uint64]bool // hashes of the files manifest references were dropped for
 }
 
@@ -63,6 +63,7 @@ func (s *ReferenceSink) dropManifestFile(target string) bool {
 	// is then listed (locate).
 	if s.Files[target] && s.take(declaredBytes, target) {
 		s.Refs.Listed = append(s.Refs.Listed, target)
+		s.list(target)
 	}
 	return true
 }
@@ -110,6 +111,13 @@ func (s *ReferenceSink) AddReference(ref Reference) {
 	}
 }
 
+func (s *ReferenceSink) list(target string) {
+	if s.listed == nil {
+		s.listed = map[string]bool{}
+	}
+	s.listed[target] = true
+}
+
 // needed reports whether CheckReferences needs a reference: it gives a
 // finding that is reported, or what it refers to matters later on.
 func (s *ReferenceSink) needed(ref Reference) bool {
@@ -137,10 +145,7 @@ func (s *ReferenceSink) needed(ref Reference) bool {
 		return false // on another host
 	}
 	if ref.Kind == RefManifestFile {
-		if s.listed == nil {
-			s.listed = map[string]bool{}
-		}
-		s.listed[target] = true
+		s.list(target)
 		return true
 	}
 	// The target of an XInclude is a fragment, and the type of the target is

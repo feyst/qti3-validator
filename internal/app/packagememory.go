@@ -124,14 +124,15 @@ func findingsSize(findings []qti.Finding) int64 {
 
 // addReferenceFinding adds a finding of the reference checks to a package,
 // as long as there is room. The first error of a file always stays, so that
-// the file has one. It reports false when the service has no room for what
+// the file has one, and so does the first about files that were not
+// validated. It reports false when the service has no room for what
 // the package keeps.
 func (k *packageMemory) addReferenceFinding(to *referenceFindings, f qti.ReferenceFinding) bool {
 	size := int64(findingBytes + len(f.Message))
 	switch {
 	case size <= k.findings:
 		k.findings -= size
-	case !f.Warning && to.files[f.File] != nil && !to.hasError(f.File):
+	case !f.Warning && !to.hasError(f.File):
 		f.Message = qti.CutText(f.Message, omittedTextBytes)
 	default:
 		k.leftOut(f.File)
@@ -139,8 +140,6 @@ func (k *packageMemory) addReferenceFinding(to *referenceFindings, f qti.Referen
 			k.warnings++
 		} else {
 			k.errors++
-			// The verdict counts it all the same.
-			to.res.Outcome = to.res.Outcome.Worse(qti.OutcomeInvalid)
 		}
 		return true
 	}
@@ -148,9 +147,22 @@ func (k *packageMemory) addReferenceFinding(to *referenceFindings, f qti.Referen
 	return k.reserve()
 }
 
-// release gives back the room of references that are replaced, of a file
-// that is read again as a fragment.
-func (k *packageMemory) release(refs qti.DocumentReferences) { k.refs += refs.Bytes }
+// replace gives back the room of the references of a file that is read again
+// as a fragment, before it is: they count once.
+func (k *packageMemory) replace(refs qti.DocumentReferences) {
+	k.settle()
+	k.refs += refs.Bytes
+}
+
+// restore undoes replace when the file keeps its first references, and gives
+// back the room of what was read since.
+func (k *packageMemory) restore(refs qti.DocumentReferences) {
+	if k.last != nil {
+		k.refs += k.last.Refs.Bytes
+		k.last = nil
+	}
+	k.refs -= refs.Bytes
+}
 
 func (k *packageMemory) leftOut(file string) {
 	if k.files == nil {
@@ -165,6 +177,6 @@ func (k *packageMemory) note(res *qti.PackageResult) {
 		return
 	}
 	res.Warnings = append(res.Warnings, qti.Finding{Code: qti.CodeFindingsOmitted, Message: fmt.Sprintf(
-		"%d errors and %d warnings in %d files were left out: the findings of the package take more than the %s that its report may take in memory. A file with errors still has at least one of them in the report.",
+		"%d errors and %d warnings in %d files were left out: the findings of the package take more than the %s that its report may take in memory. A file that was validated and has errors still has at least one of them in the report.",
 		k.errors, k.warnings, len(k.files), mebibytes(k.half))})
 }

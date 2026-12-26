@@ -200,6 +200,36 @@ func TestReferenceChecksStop(t *testing.T) {
 	}
 }
 
+// The references of a fragment, which is read twice, count once: here they
+// take more than half of what a package may keep.
+func TestFragmentReferencesCountOnce(t *testing.T) {
+	fragment := `<qti-test-part xmlns="` + qti.NamespaceASI + `" identifier="P" navigation-mode="linear" submission-mode="individual"><qti-assessment-section identifier="S" title="s" visible="true">` +
+		rep(5000, each(`<qti-assessment-item-ref identifier="I%d" href="i.xml"/>`)) + `</qti-assessment-section></qti-test-part>`
+	item := itemOpen + `<qti-item-body><p>x</p></qti-item-body></qti-assessment-item>`
+	resources := `<resource identifier="f" type="` + qti.ResourceTypeFragment + `" href="f.xml"><file href="f.xml"/></resource>` +
+		`<resource identifier="i" type="imsqti_item_xmlv3p0" href="i.xml"><file href="i.xml"/></resource>`
+	v, err := NewValidator(Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	validate := func(manifest string) qti.PackageResult {
+		data := zipOf(t, []zipEntry{{"imsmanifest.xml", manifest}, {"f.xml", fragment}, {"i.xml", item}})
+		return v.ValidatePackage(app.WithMemory(t.Context(), &containerMemory{}), app.ValidatePackage{Package: bytes.NewReader(data), Size: int64(len(data))})
+	}
+	manifest := manifestOf(resources, "")
+	if res := validate(manifest); len(res.Errors) > 0 {
+		t.Errorf("got %+v", res.Errors)
+	}
+	// A manifest with a DOCTYPE is refused, and still says what its files are.
+	at := strings.Index(manifest, "<manifest")
+	res := validate(manifest[:at] + "<!DOCTYPE manifest>" + manifest[at:])
+	for _, f := range res.Files {
+		if f.File == "f.xml" && f.Skipped {
+			t.Errorf("the fragment is skipped: %+v", f)
+		}
+	}
+}
+
 // FuzzValidate looks for input that makes the validator panic, fail inside
 // or give more findings than its limits: any document, on its own and in a
 // package, and any bytes as a package.

@@ -65,11 +65,29 @@ func TestPackageMemoryOfReferenceFindings(t *testing.T) {
 	}
 }
 
+// An error about a file that was not validated, such as other XML that
+// includes a missing file, is not lost when warnings took all the room.
+func TestPackageMemoryKeepsAnErrorOfThePackage(t *testing.T) {
+	res := qti.PackageResult{Files: []qti.FileResult{{File: "a.xml", Valid: true, Skipped: true}}}
+	k := &packageMemory{}
+	to := newReferenceFindings(&res)
+	for range 3 {
+		k.addReferenceFinding(to, qti.ReferenceFinding{Finding: qti.Finding{Code: qti.CodeReference, File: "a.xml", Message: "r"}})
+	}
+	if len(res.Errors) != 1 || res.Outcome != qti.OutcomeInvalid || k.errors != 2 {
+		t.Errorf("got %+v and %d left out", res, k.errors)
+	}
+}
+
 // A MAX_ERRORS of a million is no reason to refuse a small document.
 func TestMemoryForPathsOfSmallDocument(t *testing.T) {
 	doc := []byte(`<a><b c="1"/></a>`)
 	if got := memoryForPaths(doc, qti.Limits{MaxErrors: 1_000_000}); got > 1000 {
 		t.Errorf("got %d bytes", got)
+	}
+	list := []byte(`<a b="` + strings.Repeat("c ", 1000) + `"/>`)
+	if got := memoryForPaths(list, qti.Limits{MaxErrors: 1_000_000}); got < 4*2*1000 {
+		t.Errorf("a list of 1000 values: got %d bytes", got)
 	}
 	if got, want := memoryForPaths(doc, qti.Limits{MaxErrors: 10}), int64(4*len("/a/b")*10); got != want {
 		t.Errorf("got %d bytes, want %d", got, want)

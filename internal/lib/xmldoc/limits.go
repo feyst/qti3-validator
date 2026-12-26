@@ -2,6 +2,7 @@ package xmldoc
 
 import (
 	"bytes"
+	"encoding/xml"
 	"errors"
 	"fmt"
 )
@@ -33,8 +34,9 @@ var ErrDeclaration = errors.New("a markup declaration")
 // as one token. A megabyte of "<a>" takes over 30 MiB otherwise, and one of
 // ` a=""` over 20.
 //
-// It fails with a *DepthError, an *AttributesError, or ErrDeclaration at the
-// first markup declaration, as it does not look for its limits after one.
+// It fails with a *DepthError, an *AttributesError, or ErrDeclaration at a
+// markup declaration, as it does not look for its limits after one. Only one
+// before the root element, where a DOCTYPE stands, is skipped.
 // Zero or less for maxDepth sets no limit on the depth. It is one pass over
 // the markup that allocates nothing, and expects no well-formed document:
 // input that is none passes up to where the decoder fails.
@@ -64,11 +66,14 @@ func CheckLimits(data []byte, maxDepth int) error {
 	return failure
 }
 
-// LongestPath returns the number of elements and attributes in data, and the length in bytes of the longest path of an element
+// LongestPath returns the length in bytes of the longest path of an element
 // in data, written as "/root/child/grandchild" with the names as they are in
 // the document, down to maxDepth levels; zero or less sets no limit. A finding holds the path of its
 // element, so this and the number of findings bound what they take together.
-func LongestPath(data []byte, maxDepth int) (longest, nodes int64) {
+//
+// places is the number of elements, of attributes and of the further values
+// in an attribute that is a list, each of which can have a finding.
+func LongestPath(data []byte, maxDepth int) (longest, places int64) {
 	var length int64
 	var open []int
 	scan(data, func(t scannedTag) bool {
@@ -83,14 +88,14 @@ func LongestPath(data []byte, maxDepth int) (longest, nodes int64) {
 			return false // the schema check stops here
 		}
 		longest = max(longest, length+int64(t.name)+1)
-		nodes += 1 + int64(t.attributes)
+		places += 1 + int64(t.attributes+t.values)
 		if !t.empty {
 			open = append(open, t.name)
 			length += int64(t.name) + 1
 		}
 		return true
 	})
-	return longest, nodes
+	return longest, places
 }
 
 func lineAt(data []byte, offset int) int { return 1 + bytes.Count(data[:offset], []byte("\n")) }
@@ -100,15 +105,17 @@ type scannedTag struct {
 	offset     int // of its "<"
 	name       int // the length of its name, of a start tag
 	attributes int
+	values     int // the most values after the first in its attributes, if they are lists
 	end, empty bool
 }
 
 // scan calls tag for every start and end tag of data, until it returns
 // false. Comments, CDATA sections and processing instructions are skipped,
 // and markup that does not end ends the scan. So does a markup declaration,
-// for which it returns true.
+// for which it returns true, but for one before the first tag.
 func scan(data []byte, tag func(scannedTag) bool) (declaration bool) {
 	at := 0
+	prolog := true // no tag and no declaration came yet
 	// skip moves past the next occurrence of mark, from skipped bytes on.
 	skip := func(skipped int, mark string) bool {
 		if at+skipped > len(data) {
@@ -137,12 +144,23 @@ func scan(data []byte, tag func(scannedTag) bool) (declaration bool) {
 		case bytes.HasPrefix(rest, []byte("<?")):
 			ok = skip(len("<?"), "?>")
 		case bytes.HasPrefix(rest, []byte("<!")):
-			return true
+			if !prolog {
+				return true
+			}
+			// Where it ends is what the decoder says, which reads it once.
+			dec := xml.NewDecoder(bytes.NewReader(rest))
+			if _, err := dec.RawToken(); err != nil {
+				return true
+			}
+			at += int(dec.InputOffset())
+			prolog, ok = false, true
 		case bytes.HasPrefix(rest, []byte("</")):
+			prolog = false
 			if ok = tag(scannedTag{offset: at, end: true}); ok {
 				ok = skip(len("</"), ">")
 			}
 		default:
+			prolog = false
 			t, length := scanStart(rest)
 			t.offset = at
 			ok = tag(t) && length > 0
@@ -171,6 +189,9 @@ func scanStart(data []byte) (t scannedTag, length int) {
 			end := bytes.IndexByte(data[i+1:], c)
 			if end < 0 {
 				return t, 0
+			}
+			for _, space := range []byte(" \t\r\n&") { // "&" may be a reference to one
+				t.values += bytes.Count(data[i+1:i+1+end], []byte{space})
 			}
 			i += end + 1
 		case '=':

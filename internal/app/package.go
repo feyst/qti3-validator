@@ -158,6 +158,8 @@ func (v *Validator) decide(ctx context.Context, outcomes []fileOutcome, res *qti
 			// Read once more, now as a fragment. The bytes were counted
 			// against the package's budget the first time.
 			again := maxSize
+			first := contents.Documents[name].Refs
+			kept.replace(first)
 			fr, outcome, doc := v.validateEntry(ctx, u.entry, maxSize, &again, req, qti.ResourceFragment, &fragmentPlaces{included: places}, kept)
 			switch {
 			case !u.undecided || !notQTI(fr):
@@ -179,8 +181,9 @@ func (v *Validator) decide(ctx context.Context, outcomes []fileOutcome, res *qti
 			}
 			res.Files[u.index], u.outcome = fr, outcome
 			if doc != nil {
-				kept.release(contents.Documents[name].Refs)
 				contents.Documents[name] = *doc
+			} else {
+				kept.restore(first)
 			}
 		}
 		res.Outcome = res.Outcome.Worse(u.outcome)
@@ -467,10 +470,13 @@ func newReferenceFindings(res *qti.PackageResult) *referenceFindings {
 	return &referenceFindings{res: res, files: files}
 }
 
-// hasError reports whether a validated file has an error in the report.
+// hasError reports whether a file has an error in the report, or, when it
+// was not validated, the package.
 func (r *referenceFindings) hasError(file string) bool {
-	fr := r.files[file]
-	return fr != nil && len(fr.Errors) > 0
+	if fr := r.files[file]; fr != nil {
+		return len(fr.Errors) > 0
+	}
+	return len(r.res.Errors) > 0
 }
 
 func (r *referenceFindings) add(f qti.ReferenceFinding) {
