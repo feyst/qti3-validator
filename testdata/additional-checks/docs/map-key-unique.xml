@@ -2,7 +2,9 @@
 <qti-assessment-item xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" xmlns:xi="http://www.w3.org/2001/XInclude" identifier="map-key-unique" title="map-key-unique" adaptive="false" time-dependent="false">
   <qti-response-declaration identifier="R1" cardinality="single" base-type="string"><qti-mapping default-value="0"><qti-map-entry map-key="York" mapped-value="1"/><qti-map-entry map-key="york" mapped-value="1"/><qti-map-entry map-key="York" mapped-value="1"/></qti-mapping></qti-response-declaration>
   <qti-response-declaration identifier="R2" cardinality="single" base-type="string"><qti-mapping default-value="0"><qti-map-entry map-key="York" mapped-value="1"/><qti-map-entry map-key="york" mapped-value="1"/></qti-mapping></qti-response-declaration>
+  <qti-response-declaration identifier="R3" cardinality="single" base-type="string"><qti-mapping default-value="0"><qti-map-entry map-key="York" mapped-value="1" case-sensitive="true"/><qti-map-entry map-key="York" mapped-value="1"/></qti-mapping></qti-response-declaration>
+  <qti-response-declaration identifier="R4" cardinality="single" base-type="string"><qti-mapping default-value="0"><qti-map-entry map-key="York" mapped-value="1" case-sensitive="false"/><qti-map-entry map-key="York" mapped-value="1"/></qti-mapping></qti-response-declaration>
   <qti-item-body>
-    <p><qti-text-entry-interaction response-identifier="R1"/> <qti-text-entry-interaction response-identifier="R2"/></p>
+    <p><qti-text-entry-interaction response-identifier="R1"/> <qti-text-entry-interaction response-identifier="R2"/> <qti-text-entry-interaction response-identifier="R3"/> <qti-text-entry-interaction response-identifier="R4"/></p>
   </qti-item-body>
 </qti-assessment-item>

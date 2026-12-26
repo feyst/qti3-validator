@@ -121,7 +121,7 @@ func TestReadManifestAndTest(t *testing.T) {
       <qti-assessment-section-ref identifier="S2" href="s2.xml"/>
     </qti-assessment-section>
   </qti-test-part>
-  <qti-outcome-processing><qti-set-outcome-value identifier="T"><qti-variable identifier="A.SCORE"/><qti-variable identifier="A.2.SCORE"/><qti-variable identifier="A.b.c"/></qti-set-outcome-value></qti-outcome-processing>
+  <qti-outcome-processing><qti-set-outcome-value identifier="T"><qti-variable identifier="A.SCORE"/><qti-variable identifier="A.2.SCORE"/><qti-variable identifier=" A.b.c "/></qti-set-outcome-value></qti-outcome-processing>
 </qti-assessment-test>`
 	refs, err = Reader{}.ReadReferences([]byte(test))
 	if err != nil || len(refs.ItemRefs) != 1 || refs.ItemRefs[0].Identifier != "A" || len(refs.References) != 2 ||

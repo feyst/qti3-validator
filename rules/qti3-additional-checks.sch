@@ -92,17 +92,19 @@
     <sch:rule context="qti:qti-assessment-item//qti:qti-index | qti:qti-assessment-item//qti:qti-repeat | qti:qti-assessment-item//qti:qti-any-n
                        | qti:qti-assessment-item//qti:qti-random-integer | qti:qti-assessment-item//qti:qti-random-float
                        | qti:qti-assessment-item//qti:qti-round-to | qti:qti-assessment-item//qti:qti-equal-rounded">
-      <sch:let name="name" value="concat(@n, @number-repeats, @figures)"/>
-      <sch:assert test="translate(substring(normalize-space($name), 1, 1), '0123456789+-.', '') = ''
+      <sch:let name="name" value="normalize-space(concat(@n, @number-repeats, @figures))"/>
+      <sch:let name="min" value="normalize-space(@min)"/>
+      <sch:let name="max" value="normalize-space(@max)"/>
+      <sch:assert test="translate(substring($name, 1, 1), '0123456789+-.', '') = ''
                         or $name = $responses or $name = $outcomes or $name = $templates or $name = $contexts or $name = 'numAttempts'">
         <sch:name/> takes its number from '<sch:value-of select="$name"/>', which is not a declared variable.
       </sch:assert>
-      <sch:assert test="translate(substring(normalize-space(@min), 1, 1), '0123456789+-.', '') = '' or @min = 'INF'
-                        or @min = $responses or @min = $outcomes or @min = $templates or @min = $contexts or @min = 'numAttempts'">
+      <sch:assert test="translate(substring($min, 1, 1), '0123456789+-.', '') = '' or $min = 'INF' or $min = 'NaN'
+                        or $min = $responses or $min = $outcomes or $min = $templates or $min = $contexts or $min = 'numAttempts' or $min = 'duration'">
         <sch:name/> takes its min from '<sch:value-of select="@min"/>', which is not a declared variable.
       </sch:assert>
-      <sch:assert test="translate(substring(normalize-space(@max), 1, 1), '0123456789+-.', '') = '' or @max = 'INF'
-                        or @max = $responses or @max = $outcomes or @max = $templates or @max = $contexts or @max = 'numAttempts'">
+      <sch:assert test="translate(substring($max, 1, 1), '0123456789+-.', '') = '' or $max = 'INF' or $max = 'NaN'
+                        or $max = $responses or $max = $outcomes or $max = $templates or $max = $contexts or $max = 'numAttempts' or $max = 'duration'">
         <sch:name/> takes its max from '<sch:value-of select="@max"/>', which is not a declared variable.
       </sch:assert>
     </sch:rule>
@@ -699,11 +701,12 @@
   <sch:pattern id="correct-response-possible">
     <sch:rule abstract="true" id="possible">
       <sch:let name="decl" value="//qti:qti-response-declaration[@identifier = current()/@response-identifier]"/>
+      <sch:let name="replaced" value="//qti:qti-set-correct-response[@identifier = current()/@response-identifier]"/>
       <sch:let name="values" value="count($decl/qti:qti-correct-response/qti:qti-value[normalize-space(.)])"/>
-      <sch:assert role="warning" test="not($max > 0) or not($values > $max)">
+      <sch:assert role="warning" test="$replaced or not($max > 0) or not($values > $max)">
         The correct response of '<sch:value-of select="@response-identifier"/>' has <sch:value-of select="$values"/> values, but <sch:name/> allows at most <sch:value-of select="$max"/>.
       </sch:assert>
-      <sch:assert role="warning" test="$values = 0 or not($values &lt; $min)">
+      <sch:assert role="warning" test="$replaced or $values = 0 or not($values &lt; $min)">
         The correct response of '<sch:value-of select="@response-identifier"/>' has <sch:value-of select="$values"/> values, but <sch:name/> requires at least <sch:value-of select="$min"/>.
       </sch:assert>
     </sch:rule>
@@ -715,9 +718,10 @@
     -->
     <sch:rule context="qti:qti-order-interaction[not(@min-choices)] | qti:qti-graphic-order-interaction[not(@min-choices)]">
       <sch:let name="decl" value="//qti:qti-response-declaration[@identifier = current()/@response-identifier]"/>
+      <sch:let name="replaced" value="//qti:qti-set-correct-response[@identifier = current()/@response-identifier]"/>
       <sch:let name="values" value="count($decl/qti:qti-correct-response/qti:qti-value[normalize-space(.)])"/>
       <sch:let name="choices" value="qti:qti-simple-choice | qti:qti-hotspot-choice"/>
-      <sch:assert role="warning" test="@max-choices or $values = 0 or $values = count($choices) or $choices/@template-identifier or .//xi:include">
+      <sch:assert role="warning" test="$replaced or @max-choices or $values = 0 or $values = count($choices) or $choices/@template-identifier or .//xi:include">
         The correct response of '<sch:value-of select="@response-identifier"/>' has <sch:value-of select="$values"/> values, but <sch:name/> has <sch:value-of select="count($choices)"/> choices, which must all be ordered.
       </sch:assert>
     </sch:rule>
@@ -735,9 +739,10 @@
     </sch:rule>
     <sch:rule context="qti:qti-slider-interaction">
       <sch:let name="decl" value="//qti:qti-response-declaration[@identifier = current()/@response-identifier]"/>
+      <sch:let name="replaced" value="//qti:qti-set-correct-response[@identifier = current()/@response-identifier]"/>
       <sch:let name="correct" value="$decl/qti:qti-correct-response/qti:qti-value"/>
       <!-- For an integer the bounds are rounded outwards (5.134.1, 5.134.2). -->
-      <sch:assert role="warning" test="not($correct &lt; floor(@lower-bound)) and not($correct > ceiling(@upper-bound))
+      <sch:assert role="warning" test="$replaced or not($correct &lt; floor(@lower-bound)) and not($correct > ceiling(@upper-bound))
                                        and ($decl/@base-type = 'integer' or not($correct &lt; @lower-bound or $correct > @upper-bound))">
         The correct response of '<sch:value-of select="@response-identifier"/>' is <sch:value-of select="normalize-space($correct[1])"/>, which is outside the bounds of the slider, <sch:value-of select="@lower-bound"/> to <sch:value-of select="@upper-bound"/>.
       </sch:assert>
@@ -755,11 +760,12 @@
   <sch:pattern id="pair-direction">
     <sch:rule abstract="true" id="direction">
       <sch:let name="decl" value="//qti:qti-response-declaration[@identifier = current()/@response-identifier]"/>
+      <sch:let name="replaced" value="//qti:qti-set-correct-response[@identifier = current()/@response-identifier]"/>
       <sch:let name="reversed-value" value="$decl/qti:qti-correct-response/qti:qti-value[substring-before(normalize-space(.), ' ') = $targets
                                             and substring-after(normalize-space(.), ' ') = $sources]"/>
       <sch:let name="reversed-key" value="$decl/qti:qti-mapping/qti:qti-map-entry[substring-before(normalize-space(@map-key), ' ') = $targets
                                           and substring-after(normalize-space(@map-key), ' ') = $sources]"/>
-      <sch:assert role="warning" test="not($reversed-value)">
+      <sch:assert role="warning" test="$replaced or not($reversed-value)">
         The correct response of '<sch:value-of select="@response-identifier"/>' has the pair '<sch:value-of select="normalize-space($reversed-value[1])"/>' the wrong way around: in <sch:name/> a pair goes from <sch:value-of select="$order"/>.
       </sch:assert>
       <sch:assert role="warning" test="not($reversed-key)">
@@ -785,7 +791,11 @@
   -->
   <sch:pattern id="map-key-unique">
     <sch:rule context="qti:qti-mapping/qti:qti-map-entry">
-      <sch:assert role="warning" test="count(../qti:*[self::qti:qti-map-entry][@map-key = current()/@map-key]) = 1">
+      <sch:assert role="warning" test="count(../qti:*[self::qti:qti-map-entry][@map-key = current()/@map-key]) = 1
+                                       or count(../qti:*[self::qti:qti-map-entry][@map-key = current()/@map-key]) = 2
+                                          and ../qti:qti-map-entry[@map-key = current()/@map-key]
+                                                [(normalize-space(@case-sensitive) = 'true' or normalize-space(@case-sensitive) = '1')
+                                                 != (normalize-space(current()/@case-sensitive) = 'true' or normalize-space(current()/@case-sensitive) = '1')]">
         The mapping of '<sch:value-of select="../../@identifier"/>' has more than one qti-map-entry with key '<sch:value-of select="@map-key"/>'.
       </sch:assert>
     </sch:rule>
@@ -830,13 +840,15 @@
     elements defined only if with-replacement is true" (5.129.1); "It is an
     error if a section contains a selection rule that selects fewer child
     elements than the number of required elements it contains" (4.2.2).
-    "Sub-sections always count as 1". XInclude may bring in more children.
+    "Sub-sections always count as 1". XInclude may bring in more children,
+    and so may an extension in the selection (5.129.4).
   -->
   <sch:pattern id="selection-possible">
     <sch:rule context="qti:qti-assessment-section/qti:qti-selection">
       <sch:let name="children" value="../qti:qti-assessment-item-ref | ../qti:qti-assessment-section | ../qti:qti-assessment-section-ref"/>
-      <sch:let name="required" value="count($children[@required = 'true' or @required = '1'])"/>
-      <sch:assert test="not(@select > count($children)) or @with-replacement = 'true' or @with-replacement = '1' or ../xi:include">
+      <sch:let name="required" value="count($children[normalize-space(@required) = 'true' or normalize-space(@required) = '1'])"/>
+      <sch:assert test="not(@select > count($children)) or normalize-space(@with-replacement) = 'true' or normalize-space(@with-replacement) = '1'
+                       or * or ../xi:include">
         qti-selection selects <sch:value-of select="@select"/> of the children of section '<sch:value-of select="../@identifier"/>', which has only <sch:value-of select="count($children)"/>.
       </sch:assert>
       <sch:assert test="not(@select &lt; $required)">
@@ -893,8 +905,8 @@
   <sch:pattern id="completion-status-set">
     <sch:rule context="qti:qti-assessment-item[normalize-space(@adaptive) = 'true' or normalize-space(@adaptive) = '1']">
       <sch:assert role="warning" test="qti:qti-response-processing//qti:*[self::qti:qti-set-outcome-value or self::qti:qti-lookup-outcome-value][@identifier = 'completionStatus']
-                                       or qti:qti-response-processing/@template or .//xi:include">
-        The item is adaptive, but its response processing never sets completionStatus, so the item is never completed.
+                                       or qti:qti-response-processing/@template or qti:qti-response-processing/@template-location or .//xi:include">
+        The item is adaptive, but its response processing never sets completionStatus, so it never tells that the item is completed.
       </sch:assert>
     </sch:rule>
   </sch:pattern>

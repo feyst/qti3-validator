@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<qti-assessment-test xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" identifier="selection-extension" title="selection-extension">
+  <qti-test-part identifier="P" navigation-mode="linear" submission-mode="individual">
+    <qti-assessment-section identifier="S1" title="s" visible="true"><qti-selection select="3"><bank xmlns="http://example.org/bank" href="bank"/></qti-selection></qti-assessment-section>
+    <qti-assessment-section identifier="S2" title="s" visible="true"><qti-selection select="3" with-replacement=" true "/><qti-assessment-item-ref identifier="I" href="i.xml"/></qti-assessment-section>
+  </qti-test-part>
+</qti-assessment-test>

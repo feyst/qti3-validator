@@ -433,6 +433,13 @@ func scalingCases() []scalingCase {
 				rep(n, each(`<qti-gap-match-interaction response-identifier="R%d" max-associations="0"><qti-gap-text identifier="W" match-max="1">w</qti-gap-text><p><qti-gap identifier="G"/></p></qti-gap-match-interaction>`)), "")
 		}},
 		{name: "rules/map-key-unique/warnings", want: string(qti.CodeSchematron), doc: mapEntries(`same`)},
+		{name: "rules/map-key-unique/pairs of cases", n: 500, want: "valid", doc: func(n int) string {
+			// Each key twice, in mappings of a hundred entries.
+			return item(rep(n/50, func(i int) string {
+				return fmt.Sprintf(`<qti-response-declaration identifier="R%d" cardinality="single" base-type="string"><qti-mapping>`, i) +
+					rep(50, each(`<qti-map-entry map-key="k%d" mapped-value="1"/><qti-map-entry map-key="k%d" mapped-value="2" case-sensitive="true"/>`)) + `</qti-mapping></qti-response-declaration>`
+			}), `<p>x</p>`, "")
+		}},
 		{name: "rules/map-key-unique/ok", want: "valid", doc: mapEntries(`k%d`)},
 		{name: "rules/bounds-ordered/warnings", want: string(qti.CodeSchematron), doc: rulesOf(score, setScore(`<qti-random-float min="2" max="1"/>`))},
 		{name: "rules/variable-declared/operands", want: string(qti.CodeSchematron), doc: rulesOf(score, setScore(`<qti-random-float min="NONE%d" max="X%d"/>`))},
@@ -880,7 +887,7 @@ func TestValidationScalesLinearly(t *testing.T) {
 		n = max(n/shrink, 8)
 		// Grow the input until the smaller size stands out from the noise.
 		small := measure(n, runs)
-		for small.cpu < timeFloor && 8*n <= tc.maxN() && small.bytes < 1<<20 { // four times a megabyte is well within the limits on size
+		for small.cpu < timeFloor && 8*n <= tc.maxN() && small.bytes < 1<<19 { // doubled this is a megabyte, and four times that is within the limits on size
 			n *= 2
 			small = measure(n, runs)
 		}

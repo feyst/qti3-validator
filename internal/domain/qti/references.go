@@ -80,7 +80,7 @@ type DocumentReferences struct {
 	ItemRefs     []ItemRef     // tests and sections
 	VariableRefs []VariableRef // tests
 	Adaptive     bool          // items: whether the item is adaptive
-	Declared     []string      // items: the identifiers of declared variables
+	Declared     []string      // items and tests: the identifiers of declared variables
 	Templates    []string      // items: those of them that are template variables
 }
 
@@ -366,7 +366,11 @@ func (c *refChecker) checkRepeatedSection(test, section string) {
 // checkVariables checks the "ITEM.VARIABLE" references of a test against the
 // variables its items declare, and the names their item refs map these to.
 func (c *refChecker) checkVariables(test string, vrs []VariableRef, found testItemRefs) {
+	own := c.p.Documents[test].Refs.Declared
 	for _, vr := range vrs {
+		if slices.Contains(own, vr.Item+"."+vr.Variable) {
+			continue // an outcome of the test itself, with a dot in its name
+		}
 		file := found.items[vr.Item]
 		doc, ok := c.p.Documents[file]
 		if file == "" || !ok || doc.Schema != "qti-assessment-item" || builtinVariables[vr.Variable] {

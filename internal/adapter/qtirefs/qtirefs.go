@@ -141,23 +141,23 @@ func (r *reader) readASI(t xml.StartElement, line, col int, add func(qti.RefKind
 	case "qti-assessment-item-ref":
 		add(qti.RefItem, attr(t, "", "href"))
 		refs.ItemRefs = append(refs.ItemRefs, qti.ItemRef{
-			Identifier: attr(t, "", "identifier"), Href: attr(t, "", "href"), Simultaneous: r.simultaneous, Line: line, Column: col,
+			Identifier: identifier(t, "identifier"), Href: attr(t, "", "href"), Simultaneous: r.simultaneous, Line: line, Column: col,
 		})
 	case "qti-assessment-item":
 		adaptive := strings.TrimSpace(attr(t, "", "adaptive"))
 		refs.Adaptive = adaptive == "true" || adaptive == "1"
 	case "qti-test-part":
-		r.simultaneous = attr(t, "", "submission-mode") == "simultaneous"
+		r.simultaneous = identifier(t, "submission-mode") == "simultaneous"
 	case "qti-variable-mapping":
 		if n := len(refs.ItemRefs); n > 0 { // a child of the last item ref
 			refs.ItemRefs[n-1].Mappings = append(refs.ItemRefs[n-1].Mappings, qti.VariableMapping{
-				Source: attr(t, "", "source-identifier"), Target: attr(t, "", "target-identifier"), Line: line, Column: col,
+				Source: identifier(t, "source-identifier"), Target: identifier(t, "target-identifier"), Line: line, Column: col,
 			})
 		}
 	case "qti-template-default":
 		if n := len(refs.ItemRefs); n > 0 {
 			refs.ItemRefs[n-1].Defaults = append(refs.ItemRefs[n-1].Defaults, qti.TemplateDefault{
-				Template: attr(t, "", "template-identifier"), Line: line, Column: col,
+				Template: identifier(t, "template-identifier"), Line: line, Column: col,
 			})
 		}
 	case "qti-assessment-section-ref":
@@ -182,15 +182,15 @@ func (r *reader) readASI(t xml.StartElement, line, col int, add func(qti.RefKind
 			})
 		}
 	case "qti-response-declaration", "qti-outcome-declaration", "qti-template-declaration", "qti-context-declaration":
-		if root.Local == "qti-assessment-item" {
-			refs.Declared = append(refs.Declared, attr(t, "", "identifier"))
+		if root.Local == "qti-assessment-item" || root.Local == "qti-assessment-test" {
+			refs.Declared = append(refs.Declared, identifier(t, "identifier"))
 			if name == "qti-template-declaration" {
-				refs.Templates = append(refs.Templates, attr(t, "", "identifier"))
+				refs.Templates = append(refs.Templates, identifier(t, "identifier"))
 			}
 		}
 	case "qti-variable":
 		if root.Local == "qti-assessment-test" {
-			if item, variable, ok := strings.Cut(attr(t, "", "identifier"), "."); ok {
+			if item, variable, ok := strings.Cut(identifier(t, "identifier"), "."); ok {
 				variable = withoutInstance(variable)
 				refs.VariableRefs = append(refs.VariableRefs, qti.VariableRef{Item: item, Variable: variable, Line: line, Column: col})
 			}
@@ -200,6 +200,12 @@ func (r *reader) readASI(t xml.StartElement, line, col int, add func(qti.RefKind
 			add(qti.RefAsset, attr(t, "", a))
 		}
 	}
+}
+
+// identifier returns the value of an attribute whose type ignores the
+// white space around it.
+func identifier(t xml.StartElement, name string) string {
+	return strings.TrimSpace(attr(t, "", name))
 }
 
 // withoutInstance returns the variable of "Q01.2.SCORE", the name in a test

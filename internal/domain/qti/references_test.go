@@ -112,6 +112,7 @@ func TestItemRefsAgainstItems(t *testing.T) {
 		Documents: map[string]PackageDocument{
 			"a.xml": {Schema: "qti-assessment-item", Refs: DocumentReferences{Adaptive: true, Declared: []string{"GRADE", "T"}, Templates: []string{"T"}}},
 			"test.xml": {Schema: "qti-assessment-test", Refs: DocumentReferences{
+				Declared:   []string{"B.OWN"},
 				References: []Reference{ref(RefItem, "a.xml")},
 				ItemRefs: []ItemRef{
 					{
@@ -127,6 +128,7 @@ func TestItemRefsAgainstItems(t *testing.T) {
 					{Item: "A", Variable: "TIME"},
 					{Item: "A", Variable: "GRADE"},
 					{Item: "B", Variable: "SCORE", Line: 12}, // mapped for A only
+					{Item: "B", Variable: "OWN"},             // an outcome of the test itself
 				},
 			}},
 		},
