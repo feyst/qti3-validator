@@ -199,14 +199,20 @@ var cases = []featureCase{
 		`<file href="fragments/waal.xml"/>`, `<qti-gap-text identifier="MAAS" match-max="1">Maas</qti-gap-text>`, "fragments/waal.xml", `<?xml version="1.0" encoding="UTF-8"?>
 <qti-gap-text xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" identifier="WAAL" match-max="1">Waal</qti-gap-text>
 `))},
-	// A fragment whose root the validator cannot check on its own, a card of
-	// a catalog: a warning, and no schema check counted for it.
-	{name: "toets-fragment-not-checked", contentType: "application/zip", body: toets(includedBy("items/keuze.xml",
-		`<file href="fragments/kaart.xml"/>`, `<qti-item-body>`, "fragments/kaart.xml", `<?xml version="1.0" encoding="UTF-8"?>
-<qti-card xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" support="glossary-on-screen">
+	// A fragment resource that no document includes, as the schema allows no
+	// XInclude in a catalog: a card, validated as inside a qti-catalog. Its
+	// kind of support is not one QTI knows.
+	{name: "toets-fragment-catalog-card", contentType: "application/zip", body: toets(map[string]func(string) *string{
+		"imsmanifest.xml": replace(`  <resources>`, `  <resources>
+    <resource identifier="begrippenkaart" type="imsqti_fragment_xmlv3p0" href="fragments/kaart.xml">
+      <file href="fragments/kaart.xml"/>
+    </resource>`),
+		"fragments/kaart.xml": with(`<?xml version="1.0" encoding="UTF-8"?>
+<qti-card xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v3p0" support="woordenlijst">
   <qti-html-content><p>De hoofdstad is de stad die de grondwet zo noemt.</p></qti-html-content>
 </qti-card>
-`))},
+`),
+	})},
 	// A fragment whose root is another type in another element: the rubric
 	// block of a section, which needs no use attribute. The test includes it
 	// in a section, so it is validated as inside a qti-assessment-section.

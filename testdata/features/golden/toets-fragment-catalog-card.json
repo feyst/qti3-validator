@@ -1,6 +1,20 @@
 {
   "report": {
-    "errors": [],
+    "errors": [
+      {
+        "code": "validation",
+        "detailsMessage": null,
+        "generator": "xsd|https://purl.imsglobal.org/spec/qti/v3p0/schema/xsd/imsqti_asiv3p0_v1p0.xsd",
+        "location": {
+          "column": 1,
+          "line": 2,
+          "path": "/qti-card",
+          "resource": "/fragments/kaart.xml"
+        },
+        "message": "invalid attribute \"support\": value \"woordenlijst\" does not match any union member; expected one of [xs:normalizedString (pattern groups [\"(ext:)[a-zA-Z0-9_\\\\.\\\\-]+\"]), xs:string (enumeration [\"additional-directions\", \"audio-description\", \"braille\", \"glossary-on-screen\", \"high-contrast\", \"keyboard-directions\", \"keyword-translation\", \"linguistic-guidance\", ...])]",
+        "title": "XML Schema validation"
+      }
+    ],
     "exceptions": [],
     "fatals": [],
     "generator": "qti-validator",
@@ -8,18 +22,7 @@
       "name": "package.zip",
       "type": "ZIP"
     },
-    "notRun": [
-      {
-        "code": "not_run",
-        "detailsMessage": null,
-        "generator": "validation",
-        "location": {
-          "resource": "/fragments/kaart.xml"
-        },
-        "message": "Not run: the fragment cannot be checked apart from the document that includes it.",
-        "title": "XML Schema and Schematron"
-      }
-    ],
+    "notRun": [],
     "specification": {
       "pid": "qti300.pid",
       "shortName": "qti",
@@ -27,14 +30,14 @@
       "version": "3.0.0"
     },
     "summary": {
-      "errors": 0,
+      "errors": 1,
       "exceptions": 0,
       "fatals": 0,
-      "notRun": 1,
-      "outcome": "WARNING",
-      "totalRun": 47,
+      "notRun": 0,
+      "outcome": "ERROR",
+      "totalRun": 48,
       "valid": 15,
-      "warnings": 1
+      "warnings": 0
     },
     "valids": [
       {
@@ -188,19 +191,7 @@
         "title": "Document"
       }
     ],
-    "warnings": [
-      {
-        "code": "not_checked",
-        "detailsMessage": null,
-        "generator": "document-type",
-        "location": {
-          "path": "/qti-card",
-          "resource": "/fragments/kaart.xml"
-        },
-        "message": "the content of this QTI fragment was not checked: its root element qti-card is valid only where it is included, and the validator cannot check it apart from that document",
-        "title": "QTI fragment"
-      }
-    ]
+    "warnings": []
   },
   "status": 200
 }
